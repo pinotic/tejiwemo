@@ -263,6 +263,7 @@ export function PengurusPortalPage({
               siteSettings={state.siteSettings}
               hero={state.hero}
               officials={state.officials}
+              officialsSortMode={state.officialsSortMode || 'auto'}
               divisions={state.divisions}
               treasury={state.treasury}
               agenda={state.agenda}

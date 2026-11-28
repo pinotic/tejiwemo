@@ -174,10 +174,13 @@ export interface SiteSettings {
   locationName: string;
 }
 
+export type OfficialsSortMode = 'auto' | 'manual';
+
 export interface RtSnapshotState {
   siteSettings: SiteSettings;
   hero: HeroConfig;
   officials: RtOfficial[];
+  officialsSortMode?: OfficialsSortMode;
   divisions: DivisionInfo[];
   activities: ActivityItem[];
   treasury: TreasuryTransaction[];
@@ -212,6 +215,10 @@ export type RtRealtimeEvent =
   | { type: 'official:created'; payload: { official: RtOfficial } }
   | { type: 'official:updated'; payload: { official: RtOfficial } }
   | { type: 'official:deleted'; payload: { officialId: string } }
+  | {
+      type: 'officials:reordered';
+      payload: { officials: RtOfficial[]; sortMode: OfficialsSortMode };
+    }
   | {
       type: 'proposal:created';
       payload: { proposal: ProposalItem; notification: NotificationItem };

@@ -1,5 +1,7 @@
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
@@ -14,6 +16,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   Wallet,
@@ -29,6 +32,7 @@ import {
   getStatusMeta,
   PROPOSAL_STEPS,
 } from '../lib/format';
+import { compressImageFile } from '../lib/imageUpload';
 import type {
   AgendaItem,
   AuthUser,
@@ -37,6 +41,7 @@ import type {
   HeroConfig,
   MeetingNoteItem,
   NewsItem,
+  OfficialsSortMode,
   ProposalItem,
   ProposalStatus,
   ProposalUrgency,
@@ -69,6 +74,7 @@ interface PengurusDashboardPanelProps {
   siteSettings: SiteSettings;
   hero: HeroConfig;
   officials: RtOfficial[];
+  officialsSortMode: OfficialsSortMode;
   divisions: DivisionInfo[];
   treasury: TreasuryTransaction[];
   agenda: AgendaItem[];
@@ -114,6 +120,7 @@ export function PengurusDashboardPanel({
   siteSettings,
   hero,
   officials,
+  officialsSortMode,
   divisions,
   treasury,
   agenda,
@@ -197,6 +204,7 @@ export function PengurusDashboardPanel({
   const [heroImageUrl, setHeroImageUrl] = useState(hero.imageUrl);
   const [heroPrimaryCta, setHeroPrimaryCta] = useState(hero.primaryCtaLabel);
   const [heroSecondaryCta, setHeroSecondaryCta] = useState(hero.secondaryCtaLabel);
+  const [heroUploading, setHeroUploading] = useState(false);
   const [heroSubmitting, setHeroSubmitting] = useState(false);
   const [heroFeedback, setHeroFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -220,6 +228,7 @@ export function PengurusDashboardPanel({
   const [newOffBlock, setNewOffBlock] = useState('');
   const [newOffPhoto, setNewOffPhoto] = useState(PORTRAIT_PRESETS[0].url);
   const [confirmDeleteOffId, setConfirmDeleteOffId] = useState<string | null>(null);
+  const [reorderingOfficials, setReorderingOfficials] = useState(false);
 
   // Edit Division Coordinator inline states
   const [editingDivCoordId, setEditingDivCoordId] = useState<string | null>(null);
@@ -227,6 +236,9 @@ export function PengurusDashboardPanel({
   const [editDivShortName, setEditDivShortName] = useState('');
   const [editDivPhoto, setEditDivPhoto] = useState('');
 
+  const [photoUploadingTarget, setPhotoUploadingTarget] = useState<
+    'edit_off' | 'new_off' | 'edit_div' | null
+  >(null);
   const [pengurusSubmitting, setPengurusSubmitting] = useState(false);
   const [pengurusFeedback, setPengurusFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
     null
@@ -695,6 +707,29 @@ export function PengurusDashboardPanel({
   };
 
   // --- Hero Handlers ---
+  const handleHeroFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setHeroFeedback(null);
+    setHeroUploading(true);
+    try {
+      const { dataUrl, sizeKb } = await compressImageFile(file, 'hero');
+      setHeroImageUrl(dataUrl);
+      setHeroFeedback({
+        kind: 'ok',
+        text: `Foto hero siap diunggah (${sizeKb} KB). Klik "Simpan Perubahan Hero" untuk menerapkan.`,
+      });
+    } catch (err) {
+      setHeroFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal memproses gambar hero.',
+      });
+    } finally {
+      setHeroUploading(false);
+    }
+  };
+
   const handleSaveHero = async (e: React.FormEvent) => {
     e.preventDefault();
     setHeroFeedback(null);
@@ -729,6 +764,95 @@ export function PengurusDashboardPanel({
   };
 
   // --- Officials Handlers ---
+  const handlePortraitUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'edit_off' | 'new_off' | 'edit_div'
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPengurusFeedback(null);
+    setPhotoUploadingTarget(target);
+    try {
+      const { dataUrl, sizeKb } = await compressImageFile(file, 'avatar');
+      if (target === 'edit_off') setEditOffPhoto(dataUrl);
+      if (target === 'new_off') setNewOffPhoto(dataUrl);
+      if (target === 'edit_div') setEditDivPhoto(dataUrl);
+      setPengurusFeedback({
+        kind: 'ok',
+        text: `Foto profil siap (${sizeKb} KB). Klik Simpan / Tambah untuk menyimpan ke portal.`,
+      });
+    } catch (err) {
+      setPengurusFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal memproses foto profil.',
+      });
+    } finally {
+      setPhotoUploadingTarget(null);
+    }
+  };
+
+  const handleSetOfficialsSortMode = async (mode: OfficialsSortMode) => {
+    setPengurusFeedback(null);
+    setReorderingOfficials(true);
+    try {
+      const res = await authFetch('/api/officials/reorder', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sortMode: mode,
+          orderedIds: mode === 'manual' ? officials.map((o) => o.id) : undefined,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Gagal mengubah mode urutan pengurus');
+      setPengurusFeedback({
+        kind: 'ok',
+        text:
+          mode === 'auto'
+            ? 'Urutan pengurus diatur otomatis (Ketua RT berada di posisi paling atas).'
+            : 'Mode urutan manual aktif. Gunakan tombol ↑ / ↓ untuk mengatur posisi pengurus.',
+      });
+    } catch (err) {
+      setPengurusFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal memperbarui urutan pengurus.',
+      });
+    } finally {
+      setReorderingOfficials(false);
+    }
+  };
+
+  const handleMoveOfficial = async (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= officials.length) return;
+    const nextList = [...officials];
+    const [moved] = nextList.splice(index, 1);
+    nextList.splice(targetIdx, 0, moved);
+
+    setPengurusFeedback(null);
+    setReorderingOfficials(true);
+    try {
+      const res = await authFetch('/api/officials/reorder', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sortMode: 'manual',
+          orderedIds: nextList.map((o) => o.id),
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Gagal memindahkan urutan pengurus');
+    } catch (err) {
+      setPengurusFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal memindahkan urutan pengurus.',
+      });
+    } finally {
+      setReorderingOfficials(false);
+    }
+  };
+
   const startEditOfficial = (off: RtOfficial) => {
     setEditingOfficialId(off.id);
     setEditOffName(off.name);
@@ -2217,22 +2341,66 @@ export function PengurusDashboardPanel({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  URL Foto Latar Hero
-                </label>
-                <input
-                  type="text"
-                  value={heroImageUrl}
-                  onChange={(e) => setHeroImageUrl(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                />
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Foto Latar Hero
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{heroUploading ? 'Memproses...' : 'Upload Foto Manual'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={heroUploading}
+                      onChange={handleHeroFileUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+
+                {heroImageUrl.startsWith('data:image/') ? (
+                  <div className="flex items-center justify-between gap-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+                    <span className="text-slate-700 truncate">
+                      Foto kustom terunggah dari perangkat
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setHeroImageUrl(HERO_PRESETS[0].url)}
+                      className="text-xs font-medium text-slate-600 hover:text-slate-900 underline shrink-0"
+                    >
+                      Ganti ke URL / Preset
+                    </button>
+                  </div>
+                ) : (
+                  <input
+                    type="text"
+                    value={heroImageUrl}
+                    onChange={(e) => setHeroImageUrl(e.target.value)}
+                    placeholder="https://... atau unggah foto dari perangkat"
+                    className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                  />
+                )}
               </div>
             </div>
 
             <div className="lg:col-span-5 space-y-3">
+              <div>
+                <div className="text-xs font-medium text-slate-700 mb-1.5">
+                  Pratinjau Foto Hero Aktif
+                </div>
+                <div className="relative h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-900">
+                  <img
+                    src={heroImageUrl || HERO_PRESETS[0].url}
+                    alt="Pratinjau Hero"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              </div>
+
               <div className="text-xs font-medium text-slate-700">
-                Pilih Preset Foto Lingkungan
+                Atau Pilih Preset Foto Lingkungan
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {HERO_PRESETS.map((preset) => (
@@ -2250,7 +2418,7 @@ export function PengurusDashboardPanel({
                       src={preset.url}
                       alt={preset.label}
                       referrerPolicy="no-referrer"
-                      className="w-full h-16 object-cover rounded"
+                      className="w-full h-14 object-cover rounded"
                     />
                     <div className="mt-1 text-[11px] font-medium text-slate-800 truncate">
                       {preset.label}
@@ -2264,7 +2432,7 @@ export function PengurusDashboardPanel({
           <div className="flex justify-end pt-1">
             <button
               type="submit"
-              disabled={heroSubmitting}
+              disabled={heroSubmitting || heroUploading}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg transition-colors"
             >
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2295,16 +2463,59 @@ export function PengurusDashboardPanel({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Pengurus Inti List & Inline Editor */}
             <div className="lg:col-span-7 space-y-4">
-              <div className="text-xs font-semibold text-slate-800">
-                Pengurus Inti {siteSettings.regionCode} ({officials.length})
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">
+                    Pengurus Inti {siteSettings.regionCode} ({officials.length})
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {officialsSortMode === 'auto'
+                      ? 'Urutan otomatis aktif: Ketua RT di posisi paling atas (#1).'
+                      : 'Urutan manual aktif: gunakan tombol ↑ / ↓ untuk mengatur posisi.'}
+                  </p>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Mode urutan pengurus"
+                  className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 shrink-0"
+                >
+                  <button
+                    type="button"
+                    disabled={reorderingOfficials}
+                    onClick={() => handleSetOfficialsSortMode('auto')}
+                    className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
+                      officialsSortMode === 'auto'
+                        ? 'bg-emerald-800 text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Otomatis (Ketua Teratas)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reorderingOfficials}
+                    onClick={() => handleSetOfficialsSortMode('manual')}
+                    className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
+                      officialsSortMode === 'manual'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Urutkan Manual
+                  </button>
+                </div>
               </div>
 
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg px-4">
-                {officials.map((off) => {
+                {officials.map((off, idx) => {
                   const isEditing = editingOfficialId === off.id;
                   const isConfirmingDel = confirmDeleteOffId === off.id;
 
                   if (isEditing) {
+                    const isCustomPhoto = Boolean(
+                      editOffPhoto && !PORTRAIT_PRESETS.some((p) => p.url === editOffPhoto)
+                    );
                     return (
                       <form
                         key={off.id}
@@ -2336,23 +2547,73 @@ export function PengurusDashboardPanel({
                             className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
                           />
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
+
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          {editOffPhoto ? (
+                            <img
+                              src={editOffPhoto}
+                              alt="Pratinjau foto"
+                              referrerPolicy="no-referrer"
+                              className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-[10px] font-semibold text-slate-500 shrink-0">
+                              Inisial
+                            </div>
+                          )}
+
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors">
+                            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>
+                              {photoUploadingTarget === 'edit_off'
+                                ? 'Memproses...'
+                                : 'Upload Foto'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              disabled={photoUploadingTarget === 'edit_off'}
+                              onChange={(e) => handlePortraitUpload(e, 'edit_off')}
+                              className="sr-only"
+                            />
+                          </label>
+
                           <select
-                            value={editOffPhoto}
-                            onChange={(e) => setEditOffPhoto(e.target.value)}
+                            value={isCustomPhoto ? '__custom__' : editOffPhoto}
+                            onChange={(e) => {
+                              if (e.target.value !== '__custom__') {
+                                setEditOffPhoto(e.target.value);
+                              }
+                            }}
                             className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
                           >
+                            {isCustomPhoto && (
+                              <option value="__custom__">Foto Upload Kustom</option>
+                            )}
                             <option value="">Tanpa Foto (Inisial)</option>
                             {PORTRAIT_PRESETS.map((p) => (
                               <option key={p.url} value={p.url}>
-                                Foto: {p.label}
+                                Preset: {p.label}
                               </option>
                             ))}
                           </select>
+
+                          {editOffPhoto && (
+                            <button
+                              type="button"
+                              onClick={() => setEditOffPhoto('')}
+                              className="px-2 py-1.5 text-xs text-slate-600 hover:text-red-700"
+                            >
+                              Hapus Foto
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
                           <button
                             type="submit"
-                            disabled={pengurusSubmitting}
-                            className="px-3 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 rounded-lg"
+                            disabled={pengurusSubmitting || photoUploadingTarget === 'edit_off'}
+                            className="px-3 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg"
                           >
                             Simpan
                           </button>
@@ -2373,14 +2634,21 @@ export function PengurusDashboardPanel({
                       key={off.id}
                       className="py-3 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        {off.photoUrl && (
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="font-mono text-[11px] font-semibold text-slate-400 w-5 shrink-0 tabular-nums">
+                          #{idx + 1}
+                        </span>
+                        {off.photoUrl ? (
                           <img
                             src={off.photoUrl}
                             alt={off.name}
                             referrerPolicy="no-referrer"
                             className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0"
                           />
+                        ) : (
+                          <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-display text-xs font-bold flex items-center justify-center shrink-0">
+                            {off.name.slice(0, 2).toUpperCase()}
+                          </div>
                         )}
                         <div className="min-w-0">
                           <div className="text-xs font-semibold text-slate-900 truncate">
@@ -2392,14 +2660,35 @@ export function PengurusDashboardPanel({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0 || reorderingOfficials}
+                          onClick={() => handleMoveOfficial(idx, -1)}
+                          aria-label={`Naikkan ${off.name}`}
+                          title="Geser ke atas (ubah ke urutan manual)"
+                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 rounded-lg disabled:opacity-30"
+                        >
+                          <ArrowUp className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === officials.length - 1 || reorderingOfficials}
+                          onClick={() => handleMoveOfficial(idx, 1)}
+                          aria-label={`Turunkan ${off.name}`}
+                          title="Geser ke bawah (ubah ke urutan manual)"
+                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 rounded-lg disabled:opacity-30"
+                        >
+                          <ArrowDown className="w-3 h-3" aria-hidden="true" />
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => startEditOfficial(off)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg ml-0.5"
                         >
                           <Pencil className="w-3 h-3" aria-hidden="true" />
-                          <span>Edit</span>
+                          <span className="hidden sm:inline">Edit</span>
                         </button>
                         {isConfirmingDel ? (
                           <div className="flex items-center gap-1">
@@ -2443,6 +2732,9 @@ export function PengurusDashboardPanel({
                 {divisions.map((div) => {
                   const isEditing = editingDivCoordId === div.id;
                   if (isEditing) {
+                    const isCustomDivPhoto = Boolean(
+                      editDivPhoto && !PORTRAIT_PRESETS.some((p) => p.url === editDivPhoto)
+                    );
                     return (
                       <form
                         key={div.id}
@@ -2468,22 +2760,59 @@ export function PengurusDashboardPanel({
                           />
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                          {editDivPhoto ? (
+                            <img
+                              src={editDivPhoto}
+                              alt="Pratinjau koordinator"
+                              referrerPolicy="no-referrer"
+                              className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-[10px] font-semibold text-slate-500 shrink-0">
+                              Inisial
+                            </div>
+                          )}
+
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors">
+                            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>
+                              {photoUploadingTarget === 'edit_div'
+                                ? 'Memproses...'
+                                : 'Upload Foto'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              disabled={photoUploadingTarget === 'edit_div'}
+                              onChange={(e) => handlePortraitUpload(e, 'edit_div')}
+                              className="sr-only"
+                            />
+                          </label>
+
                           <select
-                            value={editDivPhoto}
-                            onChange={(e) => setEditDivPhoto(e.target.value)}
+                            value={isCustomDivPhoto ? '__custom__' : editDivPhoto}
+                            onChange={(e) => {
+                              if (e.target.value !== '__custom__') {
+                                setEditDivPhoto(e.target.value);
+                              }
+                            }}
                             className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
                           >
+                            {isCustomDivPhoto && (
+                              <option value="__custom__">Foto Upload Kustom</option>
+                            )}
                             <option value="">Tanpa Foto (Inisial)</option>
                             {PORTRAIT_PRESETS.map((p) => (
                               <option key={p.url} value={p.url}>
-                                Foto: {p.label}
+                                Preset: {p.label}
                               </option>
                             ))}
                           </select>
+
                           <button
                             type="submit"
-                            disabled={pengurusSubmitting}
-                            className="px-3 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 rounded-lg"
+                            disabled={pengurusSubmitting || photoUploadingTarget === 'edit_div'}
+                            className="px-3 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg"
                           >
                             Simpan
                           </button>
@@ -2587,27 +2916,83 @@ export function PengurusDashboardPanel({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+              <div className="space-y-2">
+                <label className="block text-xs font-medium text-slate-700">
                   Foto Profil Pengurus
                 </label>
-                <select
-                  value={newOffPhoto}
-                  onChange={(e) => setNewOffPhoto(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                >
-                  <option value="">Tanpa Foto (Inisial)</option>
-                  {PORTRAIT_PRESETS.map((p) => (
-                    <option key={p.url} value={p.url}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
+
+                <div className="flex items-center gap-3">
+                  {newOffPhoto ? (
+                    <img
+                      src={newOffPhoto}
+                      alt="Pratinjau foto baru"
+                      referrerPolicy="no-referrer"
+                      className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-[11px] font-semibold text-slate-500 shrink-0">
+                      Inisial
+                    </div>
+                  )}
+
+                  <div className="flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          {photoUploadingTarget === 'new_off'
+                            ? 'Memproses...'
+                            : 'Upload Foto Manual'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={photoUploadingTarget === 'new_off'}
+                          onChange={(e) => handlePortraitUpload(e, 'new_off')}
+                          className="sr-only"
+                        />
+                      </label>
+                      {newOffPhoto && (
+                        <button
+                          type="button"
+                          onClick={() => setNewOffPhoto('')}
+                          className="text-xs text-slate-500 hover:text-red-700"
+                        >
+                          Pakai Inisial
+                        </button>
+                      )}
+                    </div>
+
+                    <select
+                      value={
+                        newOffPhoto && !PORTRAIT_PRESETS.some((p) => p.url === newOffPhoto)
+                          ? '__custom__'
+                          : newOffPhoto
+                      }
+                      onChange={(e) => {
+                        if (e.target.value !== '__custom__') {
+                          setNewOffPhoto(e.target.value);
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                    >
+                      {newOffPhoto && !PORTRAIT_PRESETS.some((p) => p.url === newOffPhoto) && (
+                        <option value="__custom__">Foto Upload Kustom (Terpilih)</option>
+                      )}
+                      <option value="">Tanpa Foto (Inisial)</option>
+                      {PORTRAIT_PRESETS.map((p) => (
+                        <option key={p.url} value={p.url}>
+                          Preset: {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
 
               <button
                 type="submit"
-                disabled={pengurusSubmitting}
+                disabled={pengurusSubmitting || photoUploadingTarget === 'new_off'}
                 className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />

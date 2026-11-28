@@ -26,6 +26,7 @@ const EMPTY_STATE: RtSnapshotState = {
     secondaryCtaLabel: 'Kas Divisi',
   },
   officials: [],
+  officialsSortMode: 'auto',
   divisions: [],
   activities: [],
   treasury: [],
@@ -171,6 +172,7 @@ export function useRtRealtime() {
       if (mountedRef.current) {
         setState({
           ...data,
+          officialsSortMode: data.officialsSortMode || 'auto',
           notulen: Array.isArray(data.notulen) ? data.notulen : [],
           alerts: Array.isArray(data.alerts) ? data.alerts : [],
           notifications: applyLocalReadState(
@@ -198,6 +200,7 @@ export function useRtRealtime() {
             ...event.payload,
             siteSettings: event.payload.siteSettings || EMPTY_STATE.siteSettings,
             hero: event.payload.hero || EMPTY_STATE.hero,
+            officialsSortMode: event.payload.officialsSortMode || 'auto',
             news: Array.isArray(event.payload.news) ? event.payload.news : [],
             notulen: Array.isArray(event.payload.notulen) ? event.payload.notulen : [],
             alerts: Array.isArray(event.payload.alerts) ? event.payload.alerts : [],
@@ -238,6 +241,13 @@ export function useRtRealtime() {
           setState((prev) => ({
             ...prev,
             officials: prev.officials.filter((o) => o.id !== event.payload.officialId),
+          }));
+          break;
+        case 'officials:reordered':
+          setState((prev) => ({
+            ...prev,
+            officials: event.payload.officials,
+            officialsSortMode: event.payload.sortMode,
           }));
           break;
         case 'proposal:created':
@@ -441,6 +451,7 @@ export function useRtRealtime() {
               ...nextRow.data,
               siteSettings: nextRow.data.siteSettings || EMPTY_STATE.siteSettings,
               hero: nextRow.data.hero || EMPTY_STATE.hero,
+              officialsSortMode: nextRow.data.officialsSortMode || 'auto',
               news: Array.isArray(nextRow.data.news) ? nextRow.data.news : [],
               notulen: Array.isArray(nextRow.data.notulen) ? nextRow.data.notulen : [],
               alerts: Array.isArray(nextRow.data.alerts) ? nextRow.data.alerts : [],

@@ -21,6 +21,7 @@ import type {
   MeetingNoteItem,
   NewsItem,
   NotificationItem,
+  OfficialsSortMode,
   ProposalItem,
   ProposalStatus,
   ProposalUrgency,
@@ -570,6 +571,35 @@ function isValidDivision(divisionId: string | undefined): divisionId is Division
   return Boolean(divisionId && state.divisions.some((d) => d.id === divisionId));
 }
 
+function sanitizeImageInput(raw: string | undefined, maxDataLen = 450_000): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed.length <= maxDataLen ? trimmed : undefined;
+  }
+  if (/^(https?:\/\/|\/)/i.test(trimmed)) {
+    return trimmed.slice(0, 500);
+  }
+  return undefined;
+}
+
+function getOfficialHierarchyRank(position: string): number {
+  const pos = position.toLowerCase();
+  if (/\bwakil\s+ketua\b/i.test(pos)) return 1;
+  if (/\bketua\b/i.test(pos) && !/\bkoordinator\b/i.test(pos)) return 0;
+  if (/\bsekretaris\b/i.test(pos)) return 2;
+  if (/\bbendahara\b/i.test(pos)) return 3;
+  return 4;
+}
+
+function sortOfficialsByHierarchy(list: RtOfficial[]): RtOfficial[] {
+  return [...list]
+    .map((item, idx) => ({ item, idx, rank: getOfficialHierarchyRank(item.position) }))
+    .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.idx - b.idx))
+    .map((entry) => entry.item);
+}
+
 function createSeedState(): RtSnapshotState {
   return {
     siteSettings: {
@@ -587,6 +617,7 @@ function createSeedState(): RtSnapshotState {
       primaryCtaLabel: 'Ajukan Usulan',
       secondaryCtaLabel: 'Kas Divisi',
     },
+    officialsSortMode: 'auto',
     officials: [
       {
         id: 'off-1',
@@ -1319,6 +1350,18 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
       return off;
     });
   }
+  if (parsed.officialsSortMode !== 'manual' && parsed.officialsSortMode !== 'auto') {
+    parsed.officialsSortMode = 'auto';
+    mutated = true;
+  }
+  if (parsed.officialsSortMode === 'auto' && parsed.officials.length > 1) {
+    const sorted = sortOfficialsByHierarchy(parsed.officials);
+    const changed = sorted.some((o, i) => o.id !== parsed.officials[i]?.id);
+    if (changed) {
+      parsed.officials = sorted;
+      mutated = true;
+    }
+  }
   parsed.divisions = parsed.divisions.map((div) => {
     if (div.photoUrl) return div;
     const match = seedRef.divisions.find((s) => s.id === div.id);
@@ -1778,7 +1821,7 @@ function requireSuperadmin(
 }
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '2mb' }));
 
 // Health endpoint runs before Supabase sync so deployment checks always return diagnostics
 app.get('/api/health', async (_req, res) => {
@@ -2357,7 +2400,10 @@ app.patch('/api/hero', requirePengurusOrSuperadmin, (req, res) => {
   const title = (body.title ?? state.hero.title).trim();
   const eyebrow = (body.eyebrow ?? state.hero.eyebrow).trim();
   const subtitle = (body.subtitle ?? state.hero.subtitle).trim();
-  const imageUrl = (body.imageUrl ?? state.hero.imageUrl).trim();
+  const sanitizedImage =
+    body.imageUrl !== undefined
+      ? sanitizeImageInput(body.imageUrl)
+      : state.hero.imageUrl;
   const primaryCtaLabel = (body.primaryCtaLabel ?? state.hero.primaryCtaLabel).trim();
   const secondaryCtaLabel = (body.secondaryCtaLabel ?? state.hero.secondaryCtaLabel).trim();
 
@@ -2365,12 +2411,18 @@ app.patch('/api/hero', requirePengurusOrSuperadmin, (req, res) => {
     res.status(400).json({ error: 'Judul dan deskripsi singkat hero wajib diisi.' });
     return;
   }
+  if (body.imageUrl !== undefined && body.imageUrl.trim() && !sanitizedImage) {
+    res.status(400).json({
+      error: 'Format atau ukuran gambar hero tidak valid (maksimal ~450 KB setelah kompresi).',
+    });
+    return;
+  }
 
   const hero: HeroConfig = {
     eyebrow: (eyebrow || 'RT 01 / RW 05 · Kelurahan Dinoyo').slice(0, 80),
     title: title.slice(0, 90),
     subtitle: subtitle.slice(0, 200),
-    imageUrl: (imageUrl || '/src/assets/images/hero_dinoyo_rt01_1794982207800.jpg').slice(0, 300),
+    imageUrl: sanitizedImage || '/src/assets/images/hero_dinoyo_rt01_1794982207800.jpg',
     primaryCtaLabel: (primaryCtaLabel || 'Ajukan Usulan').slice(0, 32),
     secondaryCtaLabel: (secondaryCtaLabel || 'Kas Divisi').slice(0, 32),
   };
@@ -2386,16 +2438,61 @@ app.patch('/api/hero', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ hero });
 });
 
+app.put('/api/officials/reorder', requirePengurusOrSuperadmin, (req, res) => {
+  const body = (req.body || {}) as Partial<{
+    sortMode: OfficialsSortMode;
+    orderedIds: string[];
+  }>;
+
+  const targetMode: OfficialsSortMode =
+    body.sortMode === 'manual' ? 'manual' : body.sortMode === 'auto' ? 'auto' : state.officialsSortMode || 'auto';
+
+  let nextOfficials = [...state.officials];
+  if (targetMode === 'auto') {
+    nextOfficials = sortOfficialsByHierarchy(nextOfficials);
+  } else if (Array.isArray(body.orderedIds) && body.orderedIds.length > 0) {
+    const byId = new Map(nextOfficials.map((o) => [o.id, o]));
+    const reordered: RtOfficial[] = [];
+    for (const id of body.orderedIds) {
+      const found = byId.get(id);
+      if (found) {
+        reordered.push(found);
+        byId.delete(id);
+      }
+    }
+    for (const leftover of byId.values()) {
+      reordered.push(leftover);
+    }
+    nextOfficials = reordered;
+  }
+
+  state.officialsSortMode = targetMode;
+  state.officials = nextOfficials;
+  saveState(state);
+
+  broadcastEvent({
+    type: 'officials:reordered',
+    payload: { officials: nextOfficials, sortMode: targetMode },
+  });
+
+  res.json({ officials: nextOfficials, sortMode: targetMode });
+});
+
 app.post('/api/officials', requirePengurusOrSuperadmin, (req, res) => {
   const body = req.body as Partial<RtOfficial>;
   const name = (body.name || '').trim();
   const position = (body.position || '').trim();
   const block = (body.block || '').trim();
   const schedule = (body.schedule || '').trim();
-  const photoUrl = (body.photoUrl || '').trim();
+  const rawPhoto = (body.photoUrl || '').trim();
+  const photoUrl = rawPhoto ? sanitizeImageInput(rawPhoto) : undefined;
 
   if (!name || !position) {
     res.status(400).json({ error: 'Nama pengurus dan jabatan wajib diisi.' });
+    return;
+  }
+  if (rawPhoto && !photoUrl) {
+    res.status(400).json({ error: 'Format atau ukuran foto pengurus tidak valid.' });
     return;
   }
 
@@ -2406,18 +2503,26 @@ app.post('/api/officials', requirePengurusOrSuperadmin, (req, res) => {
     roleGroup: body.roleGroup === 'koordinator' ? 'koordinator' : 'inti',
     block: (block || 'RT 01 / RW 05 · Dinoyo').slice(0, 60),
     schedule: (schedule || 'Layanan Warga').slice(0, 90),
-    photoUrl: photoUrl ? photoUrl.slice(0, 300) : undefined,
+    photoUrl,
   };
 
-  state.officials = [...state.officials, official];
+  const sortMode: OfficialsSortMode = state.officialsSortMode || 'auto';
+  const appended = [...state.officials, official];
+  state.officials = sortMode === 'auto' ? sortOfficialsByHierarchy(appended) : appended;
   saveState(state);
 
   broadcastEvent({
     type: 'official:created',
     payload: { official },
   });
+  if (sortMode === 'auto') {
+    broadcastEvent({
+      type: 'officials:reordered',
+      payload: { officials: state.officials, sortMode: 'auto' },
+    });
+  }
 
-  res.status(201).json({ official });
+  res.status(201).json({ official, officials: state.officials });
 });
 
 app.patch('/api/officials/:id', requirePengurusOrSuperadmin, (req, res) => {
@@ -2438,6 +2543,14 @@ app.patch('/api/officials/:id', requirePengurusOrSuperadmin, (req, res) => {
     return;
   }
 
+  const rawPhoto = body.photoUrl !== undefined ? body.photoUrl.trim() : undefined;
+  const sanitizedPhoto =
+    rawPhoto !== undefined ? (rawPhoto ? sanitizeImageInput(rawPhoto) : undefined) : existing.photoUrl;
+  if (rawPhoto && !sanitizedPhoto) {
+    res.status(400).json({ error: 'Format atau ukuran foto pengurus tidak valid.' });
+    return;
+  }
+
   const updated: RtOfficial = {
     ...existing,
     name: name.slice(0, 80),
@@ -2445,21 +2558,26 @@ app.patch('/api/officials/:id', requirePengurusOrSuperadmin, (req, res) => {
     roleGroup: body.roleGroup === 'koordinator' ? 'koordinator' : existing.roleGroup,
     block: ((body.block ?? existing.block) || 'RT 01 / RW 05 · Dinoyo').trim().slice(0, 60),
     schedule: ((body.schedule ?? existing.schedule) || 'Layanan Warga').trim().slice(0, 90),
-    photoUrl:
-      body.photoUrl !== undefined
-        ? body.photoUrl.trim().slice(0, 300) || undefined
-        : existing.photoUrl,
+    photoUrl: sanitizedPhoto,
   };
 
-  state.officials = state.officials.map((o) => (o.id === id ? updated : o));
+  const sortMode: OfficialsSortMode = state.officialsSortMode || 'auto';
+  const mapped = state.officials.map((o) => (o.id === id ? updated : o));
+  state.officials = sortMode === 'auto' ? sortOfficialsByHierarchy(mapped) : mapped;
   saveState(state);
 
   broadcastEvent({
     type: 'official:updated',
     payload: { official: updated },
   });
+  if (sortMode === 'auto') {
+    broadcastEvent({
+      type: 'officials:reordered',
+      payload: { officials: state.officials, sortMode: 'auto' },
+    });
+  }
 
-  res.json({ official: updated });
+  res.json({ official: updated, officials: state.officials });
 });
 
 app.delete('/api/officials/:id', requirePengurusOrSuperadmin, (req, res) => {
@@ -2959,6 +3077,14 @@ app.patch('/api/divisions/:id', requirePengurusOrSuperadmin, (req, res) => {
       ? Math.max(0, Math.round(body.annualBudget))
       : existing.annualBudget;
 
+  const rawDivPhoto = body.photoUrl !== undefined ? body.photoUrl.trim() : undefined;
+  const sanitizedDivPhoto =
+    rawDivPhoto !== undefined ? (rawDivPhoto ? sanitizeImageInput(rawDivPhoto) : undefined) : existing.photoUrl;
+  if (rawDivPhoto && !sanitizedDivPhoto) {
+    res.status(400).json({ error: 'Format atau ukuran foto koordinator tidak valid.' });
+    return;
+  }
+
   const updated: DivisionInfo = {
     ...existing,
     name: name.slice(0, 90),
@@ -2966,10 +3092,7 @@ app.patch('/api/divisions/:id', requirePengurusOrSuperadmin, (req, res) => {
     coordinator: coordinator.slice(0, 70),
     description: ((body.description ?? existing.description) || '').trim().slice(0, 260),
     annualBudget,
-    photoUrl:
-      body.photoUrl !== undefined
-        ? body.photoUrl.trim().slice(0, 300) || undefined
-        : existing.photoUrl,
+    photoUrl: sanitizedDivPhoto,
   };
 
   state.divisions = state.divisions.map((d) => (d.id === id ? updated : d));
