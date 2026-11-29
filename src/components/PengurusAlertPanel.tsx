@@ -4,11 +4,12 @@ import {
   Flame,
   HeartHandshake,
   MapPin,
+  PhoneCall,
   Radio,
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { authFetch } from '../lib/auth';
 import { formatRelativeTime } from '../lib/format';
 import type {
@@ -91,6 +92,47 @@ export function PengurusAlertPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const [hotlineInput, setHotlineInput] = useState(
+    siteSettings.hotlineNumber || '085536362553'
+  );
+  const [hotlineSaving, setHotlineSaving] = useState(false);
+  const [hotlineFeedback, setHotlineFeedback] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setHotlineInput(siteSettings.hotlineNumber || '085536362553');
+  }, [siteSettings.hotlineNumber]);
+
+  const handleSaveHotline = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setHotlineFeedback(null);
+    setHotlineSaving(true);
+    try {
+      const res = await authFetch('/api/site-settings/hotline', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hotlineNumber: hotlineInput }),
+      });
+      const data = (await res.json()) as { siteSettings?: SiteSettings; error?: string };
+      if (!res.ok || !data.siteSettings) {
+        throw new Error(data.error || 'Gagal menyimpan nomor hotline.');
+      }
+      setHotlineFeedback({
+        kind: 'ok',
+        text: `Nomor hotline warga diperbarui menjadi ${data.siteSettings.hotlineNumber}.`,
+      });
+    } catch (err) {
+      setHotlineFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal memperbarui nomor hotline.',
+      });
+    } finally {
+      setHotlineSaving(false);
+    }
+  };
 
   const selectedMeta = CATEGORY_CONFIG[category];
   const activeAlerts = alerts.filter((a) => a.active);
@@ -468,8 +510,58 @@ export function PengurusAlertPanel({
         </button>
       </form>
 
-      {/* Daftar Alert Aktif & Riwayat */}
+      {/* Nomor Hotline & Daftar Alert Aktif + Riwayat */}
       <div className="lg:col-span-7 space-y-5">
+        <form
+          onSubmit={handleSaveHotline}
+          className="bg-white border border-slate-200 rounded-xl p-5 space-y-3"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+                <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Nomor Hotline Layanan Warga</span>
+              </div>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Ditampilkan pada laman warga &amp; tombol telepon cepat jendela alert darurat.
+              </p>
+            </div>
+          </div>
+
+          {hotlineFeedback && (
+            <div
+              className={`px-3 py-2 rounded-lg border text-xs ${
+                hotlineFeedback.kind === 'ok'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-red-50 border-red-200 text-red-800'
+              }`}
+            >
+              {hotlineFeedback.text}
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="tel"
+              required
+              maxLength={24}
+              aria-label="Nomor Hotline Warga"
+              value={hotlineInput}
+              onChange={(e) => setHotlineInput(e.target.value)}
+              placeholder="Contoh: 085536362553"
+              className="flex-1 px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+            />
+            <button
+              type="submit"
+              disabled={hotlineSaving}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{hotlineSaving ? 'Menyimpan...' : 'Simpan Hotline'}</span>
+            </button>
+          </div>
+        </form>
+
         <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>

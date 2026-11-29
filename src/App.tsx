@@ -15,8 +15,9 @@ import { ActiveAlertBanner, UrgentAlertModal } from './components/UrgentAlertOve
 import { UsulanWargaSection } from './components/UsulanWargaSection';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { useRtRealtime } from './hooks/useRtRealtime';
-import { fetchCurrentUser, logoutSession } from './lib/auth';
+import { fetchCurrentUser, logoutSession, authFetch } from './lib/auth';
 import { syncExistingWebPushSubscription } from './lib/fcm';
+import { buildPhoneLinks } from './lib/format';
 import type { AuthUser, NotificationItem } from './types';
 
 type PortalRoute = 'warga' | 'pengurus' | 'superadmin';
@@ -208,6 +209,24 @@ export default function App() {
     navigatePortal('pengurus');
   };
 
+  const handleDeleteNotification = useCallback(async (id: string) => {
+    const res = await authFetch(`/api/notifications/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error || 'Gagal menghapus notifikasi.');
+    }
+  }, []);
+
+  const handleClearNotifications = useCallback(async () => {
+    const res = await authFetch('/api/notifications', { method: 'DELETE' });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error || 'Gagal menghapus semua notifikasi.');
+    }
+  }, []);
+
+  const footerHotline = buildPhoneLinks(state.siteSettings.hotlineNumber);
+
   // Dedicated Separated Portal: Laman Pengurus & Superadmin (/pengurus or /superadmin)
   if (portalRoute === 'pengurus' || portalRoute === 'superadmin') {
     return (
@@ -257,6 +276,9 @@ export default function App() {
           onMarkRead={markNotificationRead}
           onMarkAllRead={markAllNotificationsRead}
           onOpenNotification={handleOpenNotification}
+          canManage={Boolean(authUser)}
+          onDeleteNotification={handleDeleteNotification}
+          onClearNotifications={handleClearNotifications}
           topOffsetClass="top-16"
         />
 
@@ -288,6 +310,7 @@ export default function App() {
 
       <WorkspaceToolbar
         regionIdentity={state.siteSettings.regionIdentity}
+        hotlineNumber={state.siteSettings.hotlineNumber}
         authUser={authUser}
         onOpenPengurusPortal={() => {
           setNotificationsOpen(false);
@@ -409,6 +432,18 @@ export default function App() {
                 {state.siteSettings.webTitle} · {state.siteSettings.regionIdentity}
               </span>{' '}
               · {state.siteSettings.locationName}
+              {footerHotline && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <a
+                    href={footerHotline.telHref}
+                    className="font-medium text-emerald-800 hover:underline font-mono tabular-nums"
+                  >
+                    Hotline {footerHotline.display}
+                  </a>
+                </>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-4">
@@ -492,6 +527,9 @@ export default function App() {
         onMarkRead={markNotificationRead}
         onMarkAllRead={markAllNotificationsRead}
         onOpenNotification={handleOpenNotification}
+        canManage={Boolean(authUser)}
+        onDeleteNotification={handleDeleteNotification}
+        onClearNotifications={handleClearNotifications}
       />
 
       <LiveToastStack
@@ -504,6 +542,7 @@ export default function App() {
         alert={modalAlert}
         activeCount={activeAlerts.length}
         regionIdentity={state.siteSettings.regionIdentity}
+        hotlineNumber={state.siteSettings.hotlineNumber}
         onAcknowledge={(id) => {
           acknowledgeAlert(id);
           if (manualAlertId === id) {

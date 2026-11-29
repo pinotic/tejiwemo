@@ -1,4 +1,4 @@
-import { Bell, BellOff, BellRing, CheckCheck, Eye, Radio, X } from 'lucide-react';
+import { Bell, BellOff, BellRing, CheckCheck, Eye, Radio, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ConnectionState } from '../hooks/useRtRealtime';
 import {
@@ -20,6 +20,9 @@ interface NotificationDrawerProps {
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onOpenNotification: (notification: NotificationItem) => void;
+  canManage?: boolean;
+  onDeleteNotification?: (id: string) => Promise<void> | void;
+  onClearNotifications?: () => Promise<void> | void;
   topOffsetClass?: string;
 }
 
@@ -32,6 +35,9 @@ export function NotificationDrawer({
   onMarkRead,
   onMarkAllRead,
   onOpenNotification,
+  canManage = false,
+  onDeleteNotification,
+  onClearNotifications,
   topOffsetClass = 'top-0 md:top-16',
 }: NotificationDrawerProps) {
   const [filter, setFilter] = useState<'all' | 'unread' | 'watched'>('all');
@@ -40,6 +46,8 @@ export function NotificationDrawer({
   const [unsupportedReason, setUnsupportedReason] = useState<string | undefined>(undefined);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -265,52 +273,90 @@ export function NotificationDrawer({
         )}
 
         {/* Filter Controls */}
-        <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-          <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setFilter('all')}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
-                filter === 'all'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Semua
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter('unread')}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors tabular-nums ${
-                filter === 'unread'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Belum Dibaca ({unreadCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter('watched')}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
-                filter === 'watched'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Dipantau
-            </button>
+        <div className="px-5 py-3 border-b border-slate-100 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setFilter('all')}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                  filter === 'all'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Semua
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilter('unread')}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors tabular-nums ${
+                  filter === 'unread'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Belum Dibaca ({unreadCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilter('watched')}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                  filter === 'watched'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Dipantau
+              </button>
+            </div>
+
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={onMarkAllRead}
+                className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+              >
+                <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Tandai Dibaca</span>
+              </button>
+            )}
           </div>
 
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={onMarkAllRead}
-              className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
-            >
-              <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Tandai Dibaca</span>
-            </button>
+          {canManage && onClearNotifications && notifications.length > 0 && (
+            <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+              <span className="text-slate-500">Kontrol Admin</span>
+              {confirmClearAll ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onClearNotifications();
+                      setConfirmClearAll(false);
+                    }}
+                    className="px-2 py-1 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                  >
+                    Ya, Hapus Semua
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(false)}
+                    className="px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900"
+                  >
+                    Batal
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(true)}
+                  className="inline-flex items-center gap-1 font-medium text-red-700 hover:text-red-900"
+                >
+                  <Trash2 className="w-3 h-3" aria-hidden="true" />
+                  <span>Hapus Semua Notifikasi</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -391,18 +437,39 @@ export function NotificationDrawer({
                       {actionLabel}
                     </span>
 
-                    {!item.read && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onMarkRead(item.id);
-                        }}
-                        className="text-[11px] font-medium text-slate-500 hover:text-slate-800"
-                      >
-                        Tandai dibaca
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2.5">
+                      {!item.read && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onMarkRead(item.id);
+                          }}
+                          className="text-[11px] font-medium text-slate-500 hover:text-slate-800"
+                        >
+                          Tandai dibaca
+                        </button>
+                      )}
+                      {canManage && onDeleteNotification && (
+                        <button
+                          type="button"
+                          disabled={deletingId === item.id}
+                          aria-label={`Hapus notifikasi ${item.title}`}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            setDeletingId(item.id);
+                            try {
+                              await onDeleteNotification(item.id);
+                            } finally {
+                              setDeletingId(null);
+                            }
+                          }}
+                          className="p-1 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded transition-colors disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

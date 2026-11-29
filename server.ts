@@ -607,6 +607,7 @@ function createSeedState(): RtSnapshotState {
       regionCode: 'RT 01 / RW 05',
       regionIdentity: 'RT 01 / RW 05 · Kelurahan Dinoyo',
       locationName: 'Balai Warga Kelurahan Dinoyo',
+      hotlineNumber: '085536362553',
     },
     hero: {
       eyebrow: 'RT 01 / RW 05 · Kelurahan Dinoyo',
@@ -1322,6 +1323,12 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
   let mutated = false;
   if (!parsed.siteSettings || !parsed.siteSettings.webTitle) {
     parsed.siteSettings = seedRef.siteSettings;
+    mutated = true;
+  } else if (typeof parsed.siteSettings.hotlineNumber !== 'string') {
+    parsed.siteSettings = {
+      ...parsed.siteSettings,
+      hotlineNumber: seedRef.siteSettings.hotlineNumber,
+    };
     mutated = true;
   }
   if (!parsed.hero || !parsed.hero.title) {
@@ -2349,12 +2356,21 @@ app.delete('/api/admin/users/:id', requireSuperadmin, (req, res) => {
   res.json({ ok: true, userId: id });
 });
 
+function sanitizeHotlineInput(raw: string | undefined): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[^0-9+\-\s()]/g, '').trim().slice(0, 30);
+}
+
 const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
   const body = (req.body || {}) as Partial<SiteSettings> & { syncHeroEyebrow?: boolean };
   const webTitle = (body.webTitle ?? state.siteSettings.webTitle).trim();
   const regionIdentity = (body.regionIdentity ?? state.siteSettings.regionIdentity).trim();
   const regionCode = (body.regionCode ?? state.siteSettings.regionCode).trim();
   const locationName = (body.locationName ?? state.siteSettings.locationName).trim();
+  const hotlineNumber =
+    body.hotlineNumber !== undefined
+      ? sanitizeHotlineInput(body.hotlineNumber)
+      : state.siteSettings.hotlineNumber ?? '085536362553';
 
   if (!webTitle || !regionIdentity) {
     res.status(400).json({ error: 'Judul web dan tulisan identitas wilayah wajib diisi.' });
@@ -2366,6 +2382,7 @@ const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
     regionIdentity: regionIdentity.slice(0, 100),
     regionCode: (regionCode || 'RT 01 / RW 05').slice(0, 40),
     locationName: (locationName || 'Balai Warga Kelurahan Dinoyo').slice(0, 90),
+    hotlineNumber,
   };
 
   state.siteSettings = nextSettings;
@@ -2395,15 +2412,43 @@ const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
 app.patch('/api/site-settings', requireSuperadmin, handleUpdateSiteSettings);
 app.put('/api/site-settings', requireSuperadmin, handleUpdateSiteSettings);
 
+app.patch('/api/site-settings/hotline', requirePengurusOrSuperadmin, (req, res) => {
+  const body = (req.body || {}) as Partial<{ hotlineNumber: string }>;
+  const hotlineNumber = sanitizeHotlineInput(body.hotlineNumber);
+  if (!hotlineNumber || hotlineNumber.replace(/\D/g, '').length < 6) {
+    res.status(400).json({ error: 'Nomor hotline harus berisi minimal 6 digit angka yang valid.' });
+    return;
+  }
+
+  const nextSettings: SiteSettings = {
+    ...state.siteSettings,
+    hotlineNumber,
+  };
+  state.siteSettings = nextSettings;
+  saveState(state);
+
+  broadcastEvent({
+    type: 'site:updated',
+    payload: {
+      siteSettings: nextSettings,
+    },
+  });
+
+  res.json({ siteSettings: nextSettings });
+});
+
 app.patch('/api/hero', requirePengurusOrSuperadmin, (req, res) => {
   const body = req.body as Partial<HeroConfig>;
   const title = (body.title ?? state.hero.title).trim();
   const eyebrow = (body.eyebrow ?? state.hero.eyebrow).trim();
   const subtitle = (body.subtitle ?? state.hero.subtitle).trim();
-  const sanitizedImage =
-    body.imageUrl !== undefined
-      ? sanitizeImageInput(body.imageUrl)
-      : state.hero.imageUrl;
+  const hasImageUpdate = body.imageUrl !== undefined;
+  const trimmedImageInput = hasImageUpdate ? (body.imageUrl || '').trim() : '';
+  const sanitizedImage = hasImageUpdate
+    ? trimmedImageInput
+      ? sanitizeImageInput(trimmedImageInput)
+      : ''
+    : state.hero.imageUrl;
   const primaryCtaLabel = (body.primaryCtaLabel ?? state.hero.primaryCtaLabel).trim();
   const secondaryCtaLabel = (body.secondaryCtaLabel ?? state.hero.secondaryCtaLabel).trim();
 
@@ -2411,7 +2456,7 @@ app.patch('/api/hero', requirePengurusOrSuperadmin, (req, res) => {
     res.status(400).json({ error: 'Judul dan deskripsi singkat hero wajib diisi.' });
     return;
   }
-  if (body.imageUrl !== undefined && body.imageUrl.trim() && !sanitizedImage) {
+  if (hasImageUpdate && trimmedImageInput && !sanitizedImage) {
     res.status(400).json({
       error: 'Format atau ukuran gambar hero tidak valid (maksimal ~450 KB setelah kompresi).',
     });
@@ -2422,7 +2467,7 @@ app.patch('/api/hero', requirePengurusOrSuperadmin, (req, res) => {
     eyebrow: (eyebrow || 'RT 01 / RW 05 · Kelurahan Dinoyo').slice(0, 80),
     title: title.slice(0, 90),
     subtitle: subtitle.slice(0, 200),
-    imageUrl: sanitizedImage || '/src/assets/images/hero_dinoyo_rt01_1794982207800.jpg',
+    imageUrl: sanitizedImage ?? '',
     primaryCtaLabel: (primaryCtaLabel || 'Ajukan Usulan').slice(0, 32),
     secondaryCtaLabel: (secondaryCtaLabel || 'Kas Divisi').slice(0, 32),
   };
@@ -2999,6 +3044,37 @@ app.delete('/api/treasury/:id', requirePengurusOrSuperadmin, (req, res) => {
   });
 
   res.json({ ok: true, transactionId: id });
+});
+
+app.put('/api/divisions/reorder', requirePengurusOrSuperadmin, (req, res) => {
+  const body = (req.body || {}) as Partial<{ orderedIds: string[] }>;
+  if (!Array.isArray(body.orderedIds) || body.orderedIds.length === 0) {
+    res.status(400).json({ error: 'Daftar urutan divisi tidak valid.' });
+    return;
+  }
+
+  const byId = new Map(state.divisions.map((d) => [d.id, d]));
+  const reordered: DivisionInfo[] = [];
+  for (const id of body.orderedIds) {
+    const found = byId.get(id);
+    if (found) {
+      reordered.push(found);
+      byId.delete(id);
+    }
+  }
+  for (const leftover of byId.values()) {
+    reordered.push(leftover);
+  }
+
+  state.divisions = reordered;
+  saveState(state);
+
+  broadcastEvent({
+    type: 'divisions:reordered',
+    payload: { divisions: reordered },
+  });
+
+  res.json({ divisions: reordered });
 });
 
 app.post('/api/divisions', requirePengurusOrSuperadmin, (req, res) => {
@@ -3656,6 +3732,37 @@ app.patch('/api/notifications/read', (req, res) => {
     return;
   }
   res.status(400).json({ error: 'Parameter id atau all diperlukan.' });
+});
+
+app.delete('/api/notifications/:id', requirePengurusOrSuperadmin, (req, res) => {
+  const { id } = req.params;
+  const exists = state.notifications.some((n) => n.id === id);
+  if (!exists) {
+    res.status(404).json({ error: 'Notifikasi tidak ditemukan.' });
+    return;
+  }
+
+  state.notifications = state.notifications.filter((n) => n.id !== id);
+  saveState(state);
+
+  broadcastEvent({
+    type: 'notification:deleted',
+    payload: { notificationId: id },
+  });
+
+  res.json({ ok: true, notificationId: id });
+});
+
+app.delete('/api/notifications', requirePengurusOrSuperadmin, (_req, res) => {
+  state.notifications = [];
+  saveState(state);
+
+  broadcastEvent({
+    type: 'notifications:cleared',
+    payload: {},
+  });
+
+  res.json({ ok: true });
 });
 
 const VALID_ALERT_CATEGORIES: UrgentAlertCategory[] = [

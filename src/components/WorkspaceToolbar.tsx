@@ -1,9 +1,11 @@
-import { Bell, LockKeyhole, Radio, Shield, ShieldCheck, WifiOff } from 'lucide-react';
+import { Bell, LockKeyhole, PhoneCall, Radio, Shield, ShieldCheck, WifiOff } from 'lucide-react';
 import type { ConnectionState } from '../hooks/useRtRealtime';
+import { buildPhoneLinks } from '../lib/format';
 import type { AuthUser } from '../types';
 
 interface WorkspaceToolbarProps {
   regionIdentity?: string;
+  hotlineNumber?: string;
   authUser: AuthUser | null;
   onOpenPengurusPortal: () => void;
   unreadCount: number;
@@ -13,12 +15,15 @@ interface WorkspaceToolbarProps {
 
 export function WorkspaceToolbar({
   regionIdentity = 'RT 01 / RW 05 · Kelurahan Dinoyo',
+  hotlineNumber,
   authUser,
   onOpenPengurusPortal,
   unreadCount,
   onOpenNotifications,
   connectionState,
 }: WorkspaceToolbarProps) {
+  const hotline = buildPhoneLinks(hotlineNumber);
+
   return (
     <div className="bg-white border-b border-slate-200">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
@@ -49,8 +54,20 @@ export function WorkspaceToolbar({
           </span>
         </div>
 
-        {/* Citizen Actions: Notification Trigger + Dedicated Pengurus Portal Entry */}
-        <div className="flex items-center gap-2.5">
+        {/* Citizen Actions: Hotline + Notification Trigger + Dedicated Pengurus Portal Entry */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {hotline && (
+            <a
+              href={hotline.telHref}
+              aria-label={`Hubungi Hotline Warga ${hotline.display}`}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-900 bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+            >
+              <PhoneCall className="w-3.5 h-3.5 text-emerald-800" aria-hidden="true" />
+              <span>Hotline:</span>
+              <span className="font-mono tabular-nums font-semibold">{hotline.display}</span>
+            </a>
+          )}
+
           <button
             type="button"
             onClick={onOpenNotifications}

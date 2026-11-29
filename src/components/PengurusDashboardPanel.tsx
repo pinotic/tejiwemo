@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Bell,
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
@@ -41,6 +42,7 @@ import type {
   HeroConfig,
   MeetingNoteItem,
   NewsItem,
+  NotificationItem,
   OfficialsSortMode,
   ProposalItem,
   ProposalStatus,
@@ -63,6 +65,7 @@ export type DashboardTool =
   | 'tambah_agenda'
   | 'buat_berita'
   | 'kelola_usulan'
+  | 'kelola_notifikasi'
   | 'edit_hero'
   | 'edit_pengurus'
   | 'identitas_web'
@@ -81,6 +84,7 @@ interface PengurusDashboardPanelProps {
   news: NewsItem[];
   notulen: MeetingNoteItem[];
   proposals: ProposalItem[];
+  notifications: NotificationItem[];
   alerts: UrgentAlertItem[];
 }
 
@@ -127,6 +131,7 @@ export function PengurusDashboardPanel({
   news,
   notulen,
   proposals,
+  notifications,
   alerts,
 }: PengurusDashboardPanelProps) {
   // Input / Edit Kas states
@@ -142,7 +147,7 @@ export function PengurusDashboardPanel({
   const [txFeedback, setTxFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(null);
 
-  // Add / Edit Division states
+  // Add / Edit / Reorder Division states
   const [editingDivId, setEditingDivId] = useState<string | null>(null);
   const [divName, setDivName] = useState('');
   const [divShortName, setDivShortName] = useState('');
@@ -150,8 +155,16 @@ export function PengurusDashboardPanel({
   const [divBudget, setDivBudget] = useState('12000000');
   const [divDesc, setDivDesc] = useState('');
   const [divSubmitting, setDivSubmitting] = useState(false);
+  const [reorderingDivisions, setReorderingDivisions] = useState(false);
   const [divFeedback, setDivFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDeleteDivId, setConfirmDeleteDivId] = useState<string | null>(null);
+
+  // Kelola Notifikasi states
+  const [notifBusyId, setNotifBusyId] = useState<string | null>(null);
+  const [confirmClearNotifs, setConfirmClearNotifs] = useState(false);
+  const [notifFeedback, setNotifFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
+    null
+  );
 
   // Tambah / Edit Agenda states
   const [editingAgdId, setEditingAgdId] = useState<string | null>(null);
@@ -426,6 +439,73 @@ export function PengurusDashboardPanel({
         kind: 'err',
         text: err instanceof Error ? err.message : 'Terjadi kesalahan',
       });
+    }
+  };
+
+  const handleMoveDivision = async (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= divisions.length) return;
+    const nextList = [...divisions];
+    const [moved] = nextList.splice(index, 1);
+    nextList.splice(targetIdx, 0, moved);
+
+    setDivFeedback(null);
+    setReorderingDivisions(true);
+    try {
+      const res = await authFetch('/api/divisions/reorder', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderedIds: nextList.map((d) => d.id),
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Gagal memindahkan urutan kas divisi');
+    } catch (err) {
+      setDivFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal memperbarui urutan divisi.',
+      });
+    } finally {
+      setReorderingDivisions(false);
+    }
+  };
+
+  // --- Notification Admin Handlers ---
+  const handleDeleteNotificationItem = async (id: string) => {
+    setNotifFeedback(null);
+    setNotifBusyId(id);
+    try {
+      const res = await authFetch(`/api/notifications/${id}`, { method: 'DELETE' });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Gagal menghapus notifikasi.');
+      setNotifFeedback({ kind: 'ok', text: 'Notifikasi berhasil dihapus.' });
+    } catch (err) {
+      setNotifFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal menghapus notifikasi.',
+      });
+    } finally {
+      setNotifBusyId(null);
+    }
+  };
+
+  const handleClearAllNotifications = async () => {
+    setNotifFeedback(null);
+    setNotifBusyId('__all__');
+    try {
+      const res = await authFetch('/api/notifications', { method: 'DELETE' });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Gagal mengosongkan notifikasi.');
+      setConfirmClearNotifs(false);
+      setNotifFeedback({ kind: 'ok', text: 'Seluruh notifikasi berhasil dihapus.' });
+    } catch (err) {
+      setNotifFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal menghapus notifikasi.',
+      });
+    } finally {
+      setNotifBusyId(null);
     }
   };
 
@@ -1350,11 +1430,16 @@ export function PengurusDashboardPanel({
           </form>
 
           <div className="lg:col-span-6 lg:border-l lg:border-slate-100 lg:pl-6 space-y-3">
-            <div className="text-xs font-semibold text-slate-800">
-              Daftar Kas Divisi Aktif ({divisions.length})
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-slate-800">
+                Daftar Kas Divisi Aktif ({divisions.length})
+              </div>
+              <span className="text-[11px] text-slate-500">
+                Gunakan ↑ / ↓ untuk ubah urutan
+              </span>
             </div>
-            <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto pr-1">
-              {divisions.map((div) => {
+            <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto pr-1">
+              {divisions.map((div, index) => {
                 const txCount = treasury.filter((t) => t.divisionId === div.id).length;
                 const confirming = confirmDeleteDivId === div.id;
                 const isEditingThis = editingDivId === div.id;
@@ -1365,12 +1450,17 @@ export function PengurusDashboardPanel({
                       isEditingThis ? 'bg-emerald-50/70' : ''
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900 truncate">
-                        {div.name}
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                        {div.coordinator} · {formatRupiah(div.annualBudget)} · {txCount} mutasi
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span className="font-mono text-[11px] font-semibold text-slate-400 tabular-nums mt-0.5 shrink-0">
+                        #{index + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 truncate">
+                          {div.name}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                          {div.coordinator} · {formatRupiah(div.annualBudget)} · {txCount} mutasi
+                        </div>
                       </div>
                     </div>
 
@@ -1392,23 +1482,42 @@ export function PengurusDashboardPanel({
                         </button>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={reorderingDivisions || index === 0}
+                          onClick={() => handleMoveDivision(index, -1)}
+                          aria-label={`Geser ${div.shortName} ke atas`}
+                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 rounded-lg disabled:opacity-35 transition-colors"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reorderingDivisions || index === divisions.length - 1}
+                          onClick={() => handleMoveDivision(index, 1)}
+                          aria-label={`Geser ${div.shortName} ke bawah`}
+                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 rounded-lg disabled:opacity-35 transition-colors"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => startEditDiv(div)}
+                          aria-label={`Edit divisi ${div.shortName}`}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg"
                         >
                           <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Edit</span>
+                          <span className="hidden sm:inline">Edit</span>
                         </button>
                         <button
                           type="button"
                           disabled={divisions.length <= 1}
                           onClick={() => setConfirmDeleteDivId(div.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 border border-red-200 rounded-lg disabled:opacity-40 transition-colors"
+                          aria-label={`Hapus divisi ${div.shortName}`}
+                          className="p-1.5 text-red-700 hover:bg-red-50 border border-red-200 rounded-lg disabled:opacity-40 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Hapus</span>
                         </button>
                       </div>
                     )}
@@ -2346,20 +2455,51 @@ export function PengurusDashboardPanel({
                   <label className="block text-xs font-medium text-slate-700">
                     Foto Latar Hero
                   </label>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors">
-                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{heroUploading ? 'Memproses...' : 'Upload Foto Manual'}</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      disabled={heroUploading}
-                      onChange={handleHeroFileUpload}
-                      className="sr-only"
-                    />
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{heroUploading ? 'Memproses...' : 'Upload Foto Manual'}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={heroUploading}
+                        onChange={handleHeroFileUpload}
+                        className="sr-only"
+                      />
+                    </label>
+                    {heroImageUrl.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeroImageUrl('');
+                          setHeroFeedback({
+                            kind: 'ok',
+                            text: 'Gambar hero dihapus. Klik "Simpan Perubahan Hero" untuk menerapkan tampilan tanpa gambar.',
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Hapus Gambar</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {heroImageUrl.startsWith('data:image/') ? (
+                {!heroImageUrl.trim() ? (
+                  <div className="flex items-center justify-between gap-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+                    <span className="text-slate-600">
+                      Hero diset tanpa gambar latar (latar gradien gelap).
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setHeroImageUrl(HERO_PRESETS[0].url)}
+                      className="text-xs font-medium text-emerald-800 hover:text-emerald-950 underline shrink-0"
+                    >
+                      Pakai Foto Preset
+                    </button>
+                  </div>
+                ) : heroImageUrl.startsWith('data:image/') ? (
                   <div className="flex items-center justify-between gap-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">
                     <span className="text-slate-700 truncate">
                       Foto kustom terunggah dari perangkat
@@ -2377,7 +2517,7 @@ export function PengurusDashboardPanel({
                     type="text"
                     value={heroImageUrl}
                     onChange={(e) => setHeroImageUrl(e.target.value)}
-                    placeholder="https://... atau unggah foto dari perangkat"
+                    placeholder="https://... atau unggah foto dari perangkat (kosongkan untuk tanpa gambar)"
                     className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                   />
                 )}
@@ -2389,13 +2529,19 @@ export function PengurusDashboardPanel({
                 <div className="text-xs font-medium text-slate-700 mb-1.5">
                   Pratinjau Foto Hero Aktif
                 </div>
-                <div className="relative h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-900">
-                  <img
-                    src={heroImageUrl || HERO_PRESETS[0].url}
-                    alt="Pratinjau Hero"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+                <div className="relative h-28 rounded-lg overflow-hidden border border-slate-200 bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 flex items-center justify-center">
+                  {heroImageUrl.trim() ? (
+                    <img
+                      src={heroImageUrl}
+                      alt="Pratinjau Hero"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-xs text-slate-300 px-3 text-center">
+                      Tanpa gambar latar (latar gradien polos)
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -3031,6 +3177,120 @@ export function PengurusDashboardPanel({
           alerts={alerts}
         />
       )}
+
+      {/* Tool 12: Kelola & Hapus Notifikasi Warga */}
+      {activeTool === 'kelola_notifikasi' && (
+        <div className="p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Riwayat Notifikasi Portal Warga ({notifications.length})
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Hapus notifikasi tertentu atau bersihkan seluruh riwayat notifikasi secara real-time.
+              </p>
+            </div>
+
+            {notifications.length > 0 && (
+              <div>
+                {confirmClearNotifs ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={notifBusyId === '__all__'}
+                      onClick={handleClearAllNotifications}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50"
+                    >
+                      {notifBusyId === '__all__' ? 'Menghapus...' : 'Ya, Hapus Semua'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearNotifs(false)}
+                      className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearNotifs(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Hapus Semua Notifikasi</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {notifFeedback && (
+            <div
+              className={`p-3 text-xs rounded-lg border flex items-center gap-2 ${
+                notifFeedback.kind === 'ok'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-red-50 border-red-200 text-red-800'
+              }`}
+            >
+              {notifFeedback.kind === 'ok' && (
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{notifFeedback.text}</span>
+            </div>
+          )}
+
+          {notifications.length === 0 ? (
+            <div className="py-10 px-4 text-center bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500">
+              Belum ada notifikasi tersimpan di portal warga.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white max-h-[520px] overflow-y-auto">
+              {notifications.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-4 flex items-start justify-between gap-4 hover:bg-slate-50/80"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                      <span className="font-semibold text-emerald-800">
+                        {item.type === 'agenda_new'
+                          ? 'Agenda'
+                          : item.type === 'treasury_new'
+                            ? 'Kas Divisi'
+                            : 'Usulan Warga'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        {formatRelativeTime(item.timestamp)}
+                      </span>
+                      {!item.read && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-semibold text-slate-700">Belum dibaca</span>
+                        </>
+                      )}
+                    </div>
+                    <div className="text-sm font-semibold text-slate-900">{item.title}</div>
+                    <p className="text-xs text-slate-600 leading-relaxed">{item.message}</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={notifBusyId === item.id}
+                    onClick={() => handleDeleteNotificationItem(item.id)}
+                    aria-label={`Hapus notifikasi ${item.title}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 border border-red-200 rounded-lg transition-colors disabled:opacity-50 shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Hapus</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -3050,14 +3310,14 @@ export const PENGURUS_TOOL_ITEMS: Array<{
   },
   {
     id: 'alert_prioritas',
-    label: 'Alert Prioritas',
-    description: 'Siarkan alert darurat Bencana, Kebakaran & Kematian',
+    label: 'Alert & Hotline',
+    description: 'Siarkan alert darurat & atur nomor hotline warga',
     icon: AlertTriangle,
   },
   {
     id: 'kelola_divisi',
     label: 'Divisi Kas',
-    description: 'Kelola divisi & anggaran tahunan',
+    description: 'Kelola divisi, anggaran & urutan kas divisi',
     icon: FolderPlus,
   },
   {
@@ -3085,9 +3345,15 @@ export const PENGURUS_TOOL_ITEMS: Array<{
     icon: ClipboardList,
   },
   {
+    id: 'kelola_notifikasi',
+    label: 'Notifikasi',
+    description: 'Lihat & hapus riwayat notifikasi portal warga',
+    icon: Bell,
+  },
+  {
     id: 'edit_hero',
     label: 'Edit Hero',
-    description: 'Ubah judul & gambar utama portal',
+    description: 'Ubah judul, hapus atau ganti gambar utama portal',
     icon: ImageIcon,
   },
   {
@@ -3099,7 +3365,7 @@ export const PENGURUS_TOOL_ITEMS: Array<{
   {
     id: 'identitas_web',
     label: 'Judul & Identitas Web',
-    description: 'Ubah judul web & identitas wilayah RT/RW',
+    description: 'Ubah judul web, hotline & identitas wilayah RT/RW',
     icon: Globe,
     superadminOnly: true,
   },

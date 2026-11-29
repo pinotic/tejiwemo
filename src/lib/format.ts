@@ -138,3 +138,23 @@ export function getDivisionName(
 ): string {
   return divisions.find((d) => d.id === divisionId)?.name || divisionId;
 }
+
+export function buildPhoneLinks(rawNumber?: string): {
+  display: string;
+  telHref: string;
+  waHref: string;
+} | null {
+  const display = (rawNumber ?? '085536362553').trim();
+  if (!display) return null;
+  const digits = display.replace(/[^\d+]/g, '');
+  const numericOnly = digits.replace(/\D/g, '');
+  if (numericOnly.length < 6) return null;
+  const waDigits = numericOnly.startsWith('0')
+    ? `62${numericOnly.slice(1)}`
+    : numericOnly;
+  return {
+    display,
+    telHref: `tel:${digits}`,
+    waHref: `https://wa.me/${waDigits}`,
+  };
+}

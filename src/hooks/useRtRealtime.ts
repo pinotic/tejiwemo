@@ -15,6 +15,7 @@ const EMPTY_STATE: RtSnapshotState = {
     regionCode: 'RT 01 / RW 05',
     regionIdentity: 'RT 01 / RW 05 · Kelurahan Dinoyo',
     locationName: 'Balai Warga Kelurahan Dinoyo',
+    hotlineNumber: '085536362553',
   },
   hero: {
     eyebrow: 'RT 01 / RW 05 · Kelurahan Dinoyo',
@@ -315,6 +316,12 @@ export function useRtRealtime() {
             treasury: prev.treasury.filter((t) => t.divisionId !== event.payload.divisionId),
           }));
           break;
+        case 'divisions:reordered':
+          setState((prev) => ({
+            ...prev,
+            divisions: event.payload.divisions,
+          }));
+          break;
         case 'activity:created':
           setState((prev) => ({
             ...prev,
@@ -413,6 +420,20 @@ export function useRtRealtime() {
               }
               return n;
             }),
+          }));
+          break;
+        case 'notification:deleted':
+          setState((prev) => ({
+            ...prev,
+            notifications: prev.notifications.filter(
+              (n) => n.id !== event.payload.notificationId
+            ),
+          }));
+          break;
+        case 'notifications:cleared':
+          setState((prev) => ({
+            ...prev,
+            notifications: [],
           }));
           break;
       }

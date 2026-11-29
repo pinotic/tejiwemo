@@ -172,6 +172,7 @@ export interface SiteSettings {
   regionCode: string;
   regionIdentity: string;
   locationName: string;
+  hotlineNumber?: string;
 }
 
 export type OfficialsSortMode = 'auto' | 'manual';
@@ -240,6 +241,7 @@ export type RtRealtimeEvent =
     }
   | { type: 'division:updated'; payload: { division: DivisionInfo } }
   | { type: 'division:deleted'; payload: { divisionId: string } }
+  | { type: 'divisions:reordered'; payload: { divisions: DivisionInfo[] } }
   | {
       type: 'activity:created';
       payload: { activity: ActivityItem };
@@ -265,4 +267,6 @@ export type RtRealtimeEvent =
   | { type: 'alert:created'; payload: { alert: UrgentAlertItem } }
   | { type: 'alert:updated'; payload: { alert: UrgentAlertItem } }
   | { type: 'alert:deleted'; payload: { alertId: string } }
-  | { type: 'notifications:read'; payload: { id?: string; all?: boolean } };
+  | { type: 'notifications:read'; payload: { id?: string; all?: boolean } }
+  | { type: 'notification:deleted'; payload: { notificationId: string } }
+  | { type: 'notifications:cleared'; payload: Record<string, never> };

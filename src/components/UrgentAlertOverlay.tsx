@@ -4,12 +4,13 @@ import {
   Flame,
   HeartHandshake,
   MapPin,
+  PhoneCall,
   ShieldCheck,
   User,
   X,
 } from 'lucide-react';
 import { useEffect } from 'react';
-import { formatRelativeTime } from '../lib/format';
+import { buildPhoneLinks, formatRelativeTime } from '../lib/format';
 import type { UrgentAlertCategory, UrgentAlertItem } from '../types';
 
 const ALERT_THEME: Record<
@@ -126,6 +127,7 @@ interface UrgentAlertModalProps {
   alert: UrgentAlertItem | null;
   activeCount: number;
   regionIdentity: string;
+  hotlineNumber?: string;
   onAcknowledge: (alertId: string) => void;
 }
 
@@ -133,6 +135,7 @@ export function UrgentAlertModal({
   alert,
   activeCount,
   regionIdentity,
+  hotlineNumber,
   onAcknowledge,
 }: UrgentAlertModalProps) {
   useEffect(() => {
@@ -150,6 +153,7 @@ export function UrgentAlertModal({
 
   const theme = ALERT_THEME[alert.category];
   const Icon = theme.icon;
+  const hotline = buildPhoneLinks(hotlineNumber);
 
   return (
     <div
@@ -240,13 +244,24 @@ export function UrgentAlertModal({
               {activeCount > 1 && ` · ${activeCount} alert aktif`}
             </div>
 
-            <button
-              type="button"
-              onClick={() => onAcknowledge(alert.id)}
-              className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-lg transition-colors ${theme.modalCta}`}
-            >
-              Saya Mengerti & Tutup
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {hotline && (
+                <a
+                  href={hotline.telHref}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="font-mono tabular-nums">{hotline.display}</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => onAcknowledge(alert.id)}
+                className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${theme.modalCta}`}
+              >
+                Saya Mengerti & Tutup
+              </button>
+            </div>
           </div>
         </div>
       </div>

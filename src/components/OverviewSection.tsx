@@ -5,10 +5,13 @@ import {
   ChevronRight,
   Clock,
   Eye,
+  MessageCircle,
+  PhoneCall,
   Wallet,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  buildPhoneLinks,
   formatDateId,
   formatMonthId,
   formatRelativeTime,
@@ -34,7 +37,6 @@ interface OverviewSectionProps {
 }
 
 const CURRENT_MONTH = '2026-11';
-const FALLBACK_HERO_IMAGE = '/src/assets/images/hero_dinoyo_rt01_1794982207800.jpg';
 
 function getInitials(name: string): string {
   const cleaned = name
@@ -93,10 +95,9 @@ export function OverviewSection({
   const [activeSlide, setActiveSlide] = useState(0);
 
   const hero = state.hero;
-  const activeHeroImage =
-    hero.imageUrl && heroImgFailed !== hero.imageUrl
-      ? hero.imageUrl
-      : FALLBACK_HERO_IMAGE;
+  const trimmedHeroImage = (hero.imageUrl || '').trim();
+  const hasHeroImage = Boolean(trimmedHeroImage) && heroImgFailed !== trimmedHeroImage;
+  const hotline = buildPhoneLinks(state.siteSettings.hotlineNumber);
 
   const pengurusSlides = useMemo(() => {
     const inti = state.officials.map((o) => ({
@@ -176,18 +177,22 @@ export function OverviewSection({
   return (
     <div className="space-y-9">
       {/* Compact Civic Hero */}
-      <section className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 min-h-[300px] lg:min-h-[340px] flex items-end">
-        <img
-          src={activeHeroImage}
-          alt={hero.title}
-          referrerPolicy="no-referrer"
-          onError={() => setHeroImgFailed(hero.imageUrl)}
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/50 to-slate-950/15"
-        />
+      <section className="relative rounded-2xl overflow-hidden border border-slate-200 bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 min-h-[300px] lg:min-h-[340px] flex items-end">
+        {hasHeroImage && (
+          <>
+            <img
+              src={trimmedHeroImage}
+              alt={hero.title}
+              referrerPolicy="no-referrer"
+              onError={() => setHeroImgFailed(trimmedHeroImage)}
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/50 to-slate-950/15"
+            />
+          </>
+        )}
 
         <div className="relative z-10 w-full p-6 sm:p-9 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="max-w-xl">
@@ -222,6 +227,50 @@ export function OverviewSection({
           </div>
         </div>
       </section>
+
+      {/* Citizen Hotline Bar */}
+      {hotline && (
+        <section
+          aria-label="Layanan Hotline Warga"
+          className="bg-white border border-slate-200 rounded-xl p-4 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
+        >
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 shrink-0">
+              <PhoneCall className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-display text-sm sm:text-base font-bold text-slate-900">
+                Hotline Layanan &amp; Darurat Warga {state.siteSettings.regionCode}
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Hubungi pengurus wilayah untuk keperluan darurat, aduan keamanan, atau layanan administrasi warga.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <span className="font-mono text-base sm:text-lg font-bold text-slate-900 tabular-nums mr-1">
+              {hotline.display}
+            </span>
+            <a
+              href={hotline.telHref}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-800 hover:bg-emerald-900 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Telepon</span>
+            </a>
+            <a
+              href={hotline.waHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>WhatsApp</span>
+            </a>
+          </div>
+        </section>
+      )}
 
       {/* Jajaran Pengurus RT 01 / RW 05 (Slide / Carousel) */}
       <section aria-labelledby="jajaran-pengurus-heading" className="space-y-4">

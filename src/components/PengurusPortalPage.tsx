@@ -270,6 +270,7 @@ export function PengurusPortalPage({
               news={state.news}
               notulen={state.notulen}
               proposals={state.proposals}
+              notifications={state.notifications}
               alerts={state.alerts}
             />
           </div>

@@ -1,4 +1,4 @@
-import { CheckCircle2, Globe, MapPin, Type } from 'lucide-react';
+import { CheckCircle2, Globe, MapPin, Phone, Type } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { authFetch } from '../lib/auth';
 import type { SiteSettings } from '../types';
@@ -14,6 +14,9 @@ export function SuperadminSiteSettingsPanel({
   const [regionIdentity, setRegionIdentity] = useState(siteSettings.regionIdentity);
   const [regionCode, setRegionCode] = useState(siteSettings.regionCode);
   const [locationName, setLocationName] = useState(siteSettings.locationName);
+  const [hotlineNumber, setHotlineNumber] = useState(
+    siteSettings.hotlineNumber || '085536362553'
+  );
   const [syncHeroEyebrow, setSyncHeroEyebrow] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
@@ -25,6 +28,7 @@ export function SuperadminSiteSettingsPanel({
     setRegionIdentity(siteSettings.regionIdentity);
     setRegionCode(siteSettings.regionCode);
     setLocationName(siteSettings.locationName);
+    setHotlineNumber(siteSettings.hotlineNumber || '085536362553');
   }, [siteSettings]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -40,6 +44,7 @@ export function SuperadminSiteSettingsPanel({
           regionIdentity,
           regionCode,
           locationName,
+          hotlineNumber,
           syncHeroEyebrow,
         }),
       });
@@ -188,6 +193,31 @@ export function SuperadminSiteSettingsPanel({
             </div>
           </div>
 
+          <div>
+            <label
+              htmlFor="site-hotline-number"
+              className="block text-xs font-medium text-slate-700 mb-1"
+            >
+              Nomor Hotline Warga / Darurat
+            </label>
+            <div className="relative">
+              <Phone
+                className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                id="site-hotline-number"
+                type="tel"
+                required
+                maxLength={24}
+                value={hotlineNumber}
+                onChange={(e) => setHotlineNumber(e.target.value)}
+                placeholder="Contoh: 085536362553"
+                className="w-full pl-9 pr-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              />
+            </div>
+          </div>
+
           <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
             <input
               type="checkbox"
@@ -236,6 +266,9 @@ export function SuperadminSiteSettingsPanel({
             <div className="px-4 py-3 bg-white space-y-1 text-xs text-slate-600">
               <div className="font-semibold text-slate-800">
                 Berita {regionCode.trim() || 'RT 01 / RW 05'}
+              </div>
+              <div className="text-[11px] text-slate-600 font-mono tabular-nums">
+                Hotline Warga: {hotlineNumber.trim() || '085536362553'}
               </div>
               <div className="text-[11px] text-slate-500">
                 Footer: {webTitle.trim() || 'Portal Warga'} ·{' '}
