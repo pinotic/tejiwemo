@@ -27,6 +27,7 @@ import { useEffect, useState } from 'react';
 import { authFetch } from '../lib/auth';
 import {
   formatDateId,
+  formatMonthId,
   formatRelativeTime,
   formatRupiah,
   getDivisionShortLabel,
@@ -37,6 +38,8 @@ import { compressImageFile } from '../lib/imageUpload';
 import type {
   AgendaItem,
   AuthUser,
+  CashEntryLine,
+  DivisionCashReport,
   DivisionId,
   DivisionInfo,
   HeroConfig,
@@ -80,6 +83,7 @@ interface PengurusDashboardPanelProps {
   officialsSortMode: OfficialsSortMode;
   divisions: DivisionInfo[];
   treasury: TreasuryTransaction[];
+  divisionReports: DivisionCashReport[];
   agenda: AgendaItem[];
   news: NewsItem[];
   notulen: MeetingNoteItem[];
@@ -118,6 +122,14 @@ const PORTRAIT_PRESETS = [
   { label: 'Koor. Infrastruktur', url: '/src/assets/images/koordinator_infrastruktur_1794982804740.jpg' },
 ];
 
+type CashLineDraft = { id: string; amount: string; description: string };
+
+const makeBlankCashLine = (prefix: string): CashLineDraft => ({
+  id: `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  amount: '',
+  description: '',
+});
+
 export function PengurusDashboardPanel({
   authUser,
   activeTool,
@@ -127,6 +139,7 @@ export function PengurusDashboardPanel({
   officialsSortMode,
   divisions,
   treasury,
+  divisionReports,
   agenda,
   news,
   notulen,
@@ -134,18 +147,20 @@ export function PengurusDashboardPanel({
   notifications,
   alerts,
 }: PengurusDashboardPanelProps) {
-  // Input / Edit Kas states
-  const [editingTxId, setEditingTxId] = useState<string | null>(null);
-  const [txDivision, setTxDivision] = useState<DivisionId>(divisions[0]?.id || 'kebersihan');
-  const [txType, setTxType] = useState<'pemasukan' | 'pengeluaran'>('pemasukan');
-  const [txAmount, setTxAmount] = useState('');
-  const [txDate, setTxDate] = useState('2026-11-17');
-  const [txDesc, setTxDesc] = useState('');
-  const [txRecorder, setTxRecorder] = useState(authUser.displayName || 'Bendahara RT 01');
+  // Laporan Kas Divisi states
+  const [editingReportId, setEditingReportId] = useState<string | null>(null);
+  const [repDivision, setRepDivision] = useState<DivisionId>(divisions[0]?.id || 'kebersihan');
+  const [repDate, setRepDate] = useState('2026-11-29');
+  const [repOpeningOverride, setRepOpeningOverride] = useState(false);
+  const [repOpeningInput, setRepOpeningInput] = useState('0');
+  const [repIncomes, setRepIncomes] = useState<CashLineDraft[]>(() => [makeBlankCashLine('in')]);
+  const [repExpenses, setRepExpenses] = useState<CashLineDraft[]>(() => [makeBlankCashLine('out')]);
+  const [repNotes, setRepNotes] = useState('');
+  const [repRecorder, setRepRecorder] = useState(authUser.displayName || 'Bendahara RT 01');
   const [txFilterDiv, setTxFilterDiv] = useState<'all' | DivisionId>('all');
   const [txSubmitting, setTxSubmitting] = useState(false);
   const [txFeedback, setTxFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(null);
+  const [confirmDeleteReportId, setConfirmDeleteReportId] = useState<string | null>(null);
 
   // Add / Edit / Reorder Division states
   const [editingDivId, setEditingDivId] = useState<string | null>(null);
@@ -257,8 +272,8 @@ export function PengurusDashboardPanel({
     null
   );
 
-  const effectiveTxDivision = divisions.some((d) => d.id === txDivision)
-    ? txDivision
+  const effectiveRepDivision = divisions.some((d) => d.id === repDivision)
+    ? repDivision
     : divisions[0]?.id || '';
 
   const effectiveAgdDivision = divisions.some((d) => d.id === agdDivision)
@@ -269,92 +284,196 @@ export function PengurusDashboardPanel({
     ? propDivision
     : divisions[0]?.id || '';
 
-  const filteredTreasury =
-    txFilterDiv === 'all'
-      ? treasury
-      : treasury.filter((t) => t.divisionId === txFilterDiv);
+  const chronoReportsForDiv = divisionReports
+    .filter((r) => r.divisionId === effectiveRepDivision && r.id !== editingReportId)
+    .sort((a, b) => {
+      const mCmp = a.monthKey.localeCompare(b.monthKey);
+      if (mCmp !== 0) return mCmp;
+      const dCmp = a.date.localeCompare(b.date);
+      if (dCmp !== 0) return dCmp;
+      return a.updatedAt.localeCompare(b.updatedAt);
+    });
+  const targetMonthKey = (repDate || '2026-11-29').slice(0, 7);
+  const editingExistingReport = editingReportId
+    ? divisionReports.find((r) => r.id === editingReportId)
+    : undefined;
+  const targetUpdatedBoundary = editingExistingReport
+    ? editingExistingReport.updatedAt
+    : '9999-12-31T23:59:59.999Z';
+  const priorReports = chronoReportsForDiv.filter((r) => {
+    if (r.monthKey !== targetMonthKey) return r.monthKey < targetMonthKey;
+    if (r.date !== repDate) return r.date < repDate;
+    return r.updatedAt <= targetUpdatedBoundary;
+  });
+  const previousReport = priorReports.length > 0 ? priorReports[priorReports.length - 1] : null;
+  const autoOpeningBalance = previousReport ? previousReport.closingBalance : 0;
 
-  // --- Kas Divisi Handlers ---
-  const resetKasForm = () => {
-    setEditingTxId(null);
-    setTxAmount('');
-    setTxDesc('');
-    setTxType('pemasukan');
-    setTxDate('2026-11-17');
-    setTxRecorder(authUser.displayName || 'Bendahara RT 01');
+  const parseLineNum = (raw: string) => {
+    const clean = raw.replace(/[^0-9]/g, '');
+    return clean ? Number(clean) : 0;
   };
 
-  const startEditTx = (trx: TreasuryTransaction) => {
-    setEditingTxId(trx.id);
-    setTxDivision(trx.divisionId);
-    setTxType(trx.type);
-    setTxAmount(String(trx.amount));
-    setTxDate(trx.date);
-    setTxDesc(trx.description);
-    setTxRecorder(trx.recordedBy);
+  const effectiveOpeningBalance = repOpeningOverride
+    ? Number(repOpeningInput.replace(/[^0-9-]/g, '')) || 0
+    : autoOpeningBalance;
+  const totalDraftIncome = repIncomes.reduce((s, row) => s + parseLineNum(row.amount), 0);
+  const totalDraftExpense = repExpenses.reduce((s, row) => s + parseLineNum(row.amount), 0);
+  const computedClosingBalance =
+    effectiveOpeningBalance + totalDraftIncome - totalDraftExpense;
+
+  const filteredReports =
+    txFilterDiv === 'all'
+      ? divisionReports
+      : divisionReports.filter((r) => r.divisionId === txFilterDiv);
+
+  // --- Laporan Kas Divisi Handlers ---
+  const resetKasForm = () => {
+    setEditingReportId(null);
+    setRepDate('2026-11-29');
+    setRepOpeningOverride(false);
+    setRepOpeningInput('0');
+    setRepIncomes([makeBlankCashLine('in')]);
+    setRepExpenses([makeBlankCashLine('out')]);
+    setRepNotes('');
+    setRepRecorder(authUser.displayName || 'Bendahara RT 01');
+  };
+
+  const startEditReport = (rep: DivisionCashReport) => {
+    setEditingReportId(rep.id);
+    setRepDivision(rep.divisionId);
+    setRepDate(rep.date);
+    setRepOpeningOverride(Boolean(rep.openingBalanceOverride));
+    setRepOpeningInput(String(rep.openingBalance));
+    setRepIncomes(
+      rep.incomes.length > 0
+        ? rep.incomes.map((l) => ({
+            id: l.id,
+            amount: String(l.amount),
+            description: l.description,
+          }))
+        : [makeBlankCashLine('in')]
+    );
+    setRepExpenses(
+      rep.expenses.length > 0
+        ? rep.expenses.map((l) => ({
+            id: l.id,
+            amount: String(l.amount),
+            description: l.description,
+          }))
+        : [makeBlankCashLine('out')]
+    );
+    setRepNotes(rep.notes || '');
+    setRepRecorder(rep.recordedBy || authUser.displayName || 'Bendahara RT 01');
     setTxFeedback(null);
   };
 
-  const handleSubmitKas = async (e: React.FormEvent) => {
+  const handleSubmitKasReport = async (e: React.FormEvent) => {
     e.preventDefault();
     setTxFeedback(null);
-    const amountNum = Number(txAmount.replace(/[^0-9]/g, ''));
-    if (!amountNum || amountNum <= 0) {
-      setTxFeedback({ kind: 'err', text: 'Nominal kas harus lebih dari Rp 0.' });
+
+    const parsedIncomes: CashEntryLine[] = repIncomes
+      .map((row) => ({
+        id: row.id,
+        amount: parseLineNum(row.amount),
+        description: row.description.trim(),
+      }))
+      .filter((row) => row.amount > 0);
+
+    const parsedExpenses: CashEntryLine[] = repExpenses
+      .map((row) => ({
+        id: row.id,
+        amount: parseLineNum(row.amount),
+        description: row.description.trim(),
+      }))
+      .filter((row) => row.amount > 0);
+
+    const missingIncomeDesc = parsedIncomes.some((row) => !row.description);
+    if (missingIncomeDesc) {
+      setTxFeedback({
+        kind: 'err',
+        text: 'Setiap baris pemasukan yang memiliki nominal wajib dilengkapi keterangan pemasukan.',
+      });
+      return;
+    }
+
+    const missingExpenseDesc = parsedExpenses.some((row) => !row.description);
+    if (missingExpenseDesc) {
+      setTxFeedback({
+        kind: 'err',
+        text: 'Setiap baris pengeluaran yang memiliki nominal wajib dilengkapi keterangan pengeluaran.',
+      });
+      return;
+    }
+
+    if (
+      parsedIncomes.length === 0 &&
+      parsedExpenses.length === 0 &&
+      !repOpeningOverride &&
+      !repNotes.trim()
+    ) {
+      setTxFeedback({
+        kind: 'err',
+        text: 'Isi minimal satu pemasukan, pengeluaran, ubah saldo awal, atau catatan laporan.',
+      });
       return;
     }
 
     setTxSubmitting(true);
     try {
-      const isEdit = Boolean(editingTxId);
-      const url = isEdit ? `/api/treasury/${editingTxId}` : '/api/treasury';
+      const isEdit = Boolean(editingReportId);
+      const url = isEdit ? `/api/kas-reports/${editingReportId}` : '/api/kas-reports';
       const method = isEdit ? 'PATCH' : 'POST';
       const res = await authFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          divisionId: effectiveTxDivision,
-          type: txType,
-          amount: amountNum,
-          date: txDate,
-          description: txDesc,
-          recordedBy: txRecorder,
+          divisionId: effectiveRepDivision,
+          date: repDate,
+          openingBalance: effectiveOpeningBalance,
+          openingBalanceOverride: repOpeningOverride,
+          incomes: parsedIncomes,
+          expenses: parsedExpenses,
+          notes: repNotes.trim(),
+          recordedBy: repRecorder.trim(),
         }),
       });
       const data = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan mutasi kas');
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan laporan kas divisi.');
 
       resetKasForm();
       setTxFeedback({
         kind: 'ok',
         text: isEdit
-          ? 'Mutasi kas berhasil diperbarui secara real-time.'
-          : 'Transaksi kas baru berhasil dicatat dan disiarkan real-time.',
+          ? 'Laporan kas divisi berhasil diperbarui dan saldo bulan berikutnya ikut disesuaikan.'
+          : 'Laporan kas divisi berhasil disimpan dan disiarkan real-time ke laman warga.',
       });
     } catch (err) {
       setTxFeedback({
         kind: 'err',
-        text: err instanceof Error ? err.message : 'Terjadi kesalahan',
+        text: err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan laporan.',
       });
     } finally {
       setTxSubmitting(false);
     }
   };
 
-  const handleDeleteTx = async (txId: string) => {
+  const handleDeleteReport = async (reportId: string) => {
     try {
-      const res = await authFetch(`/api/treasury/${txId}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/kas-reports/${reportId}`, { method: 'DELETE' });
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
-        throw new Error(data.error || 'Gagal menghapus transaksi');
+        throw new Error(data.error || 'Gagal menghapus laporan kas divisi');
       }
-      if (editingTxId === txId) resetKasForm();
-      setConfirmDeleteTxId(null);
-      setTxFeedback({ kind: 'ok', text: 'Transaksi kas berhasil dihapus.' });
+      if (editingReportId === reportId) resetKasForm();
+      setConfirmDeleteReportId(null);
+      setTxFeedback({
+        kind: 'ok',
+        text: 'Laporan kas divisi dihapus dan saldo bulan berikutnya dihitung ulang otomatis.',
+      });
     } catch (err) {
       setTxFeedback({
         kind: 'err',
-        text: err instanceof Error ? err.message : 'Gagal menghapus mutasi kas',
+        text: err instanceof Error ? err.message : 'Gagal menghapus laporan kas',
       });
     }
   };
@@ -403,7 +522,7 @@ export function PengurusDashboardPanel({
       if (!res.ok) throw new Error(data.error || 'Gagal menyimpan divisi');
 
       if (!isEdit && data.division) {
-        setTxDivision(data.division.id);
+        setRepDivision(data.division.id);
       }
       resetDivForm();
       setDivFeedback({
@@ -1062,15 +1181,20 @@ export function PengurusDashboardPanel({
       aria-label="Panel Manajemen Portal Pengurus"
       className="bg-white border border-slate-200 rounded-xl overflow-hidden"
     >
-      {/* Tool 1: Input, Edit & Hapus Kas Divisi */}
+      {/* Tool 1: Laporan Kas Divisi */}
       {activeTool === 'input_kas' && (
-        <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form onSubmit={handleSubmitKas} className="lg:col-span-6 space-y-4">
+        <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form onSubmit={handleSubmitKasReport} className="lg:col-span-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-sm font-semibold text-slate-900">
-                {editingTxId ? 'Edit Mutasi Kas Divisi' : 'Tambah Mutasi Kas Divisi'}
+              <div>
+                <div className="text-sm font-semibold text-slate-900">
+                  {editingReportId ? 'Edit Laporan Kas Divisi' : 'Buat Laporan Kas Divisi'}
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Saldo awal terisi otomatis dari saldo akhir bulan sebelumnya.
+                </p>
               </div>
-              {editingTxId && (
+              {editingReportId && (
                 <button
                   type="button"
                   onClick={resetKasForm}
@@ -1097,14 +1221,14 @@ export function PengurusDashboardPanel({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Pilih Divisi
+                  Divisi
                 </label>
                 <select
-                  value={effectiveTxDivision}
-                  onChange={(e) => setTxDivision(e.target.value)}
+                  value={effectiveRepDivision}
+                  onChange={(e) => setRepDivision(e.target.value)}
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 >
                   {divisions.map((div) => (
@@ -1117,63 +1241,242 @@ export function PengurusDashboardPanel({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Jenis Transaksi
-                </label>
-                <select
-                  value={txType}
-                  onChange={(e) =>
-                    setTxType(e.target.value as 'pemasukan' | 'pengeluaran')
-                  }
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                >
-                  <option value="pemasukan">Pemasukan (+)</option>
-                  <option value="pengeluaran">Pengeluaran (-)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
                   Tanggal
                 </label>
                 <input
                   type="date"
                   required
-                  value={txDate}
-                  onChange={(e) => setTxDate(e.target.value)}
+                  value={repDate}
+                  onChange={(e) => setRepDate(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Nominal (Rp)
-                </label>
-                <input
-                  type="number"
-                  min={1000}
-                  required
-                  value={txAmount}
-                  onChange={(e) => setTxAmount(e.target.value)}
-                  placeholder="500000"
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                />
+            {/* Saldo Awal (Auto from previous closingBalance + Override option) */}
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">Saldo awal</div>
+                  <div className="text-[11px] text-slate-500">
+                    {repOpeningOverride
+                      ? 'Menggunakan nominal saldo awal manual.'
+                      : previousReport
+                        ? `Otomatis dari saldo akhir ${formatMonthId(previousReport.monthKey)} (${formatRupiah(autoOpeningBalance)})`
+                        : 'Belum ada laporan bulan sebelumnya (otomatis Rp 0)'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!repOpeningOverride) {
+                      setRepOpeningInput(String(autoOpeningBalance));
+                      setRepOpeningOverride(true);
+                    } else {
+                      setRepOpeningOverride(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 bg-white hover:bg-emerald-50 border border-emerald-200 rounded-lg transition-colors"
+                >
+                  <Pencil className="w-3 h-3" aria-hidden="true" />
+                  <span>{repOpeningOverride ? 'Pakai Saldo Otomatis' : 'Ubah Saldo Awal'}</span>
+                </button>
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Keterangan Laporan Kas
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={txDesc}
-                  onChange={(e) => setTxDesc(e.target.value)}
-                  placeholder="Contoh: Laporan kas Posyandu November 2026"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                />
+              {repOpeningOverride ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono text-slate-500">Rp</span>
+                  <input
+                    type="number"
+                    value={repOpeningInput}
+                    onChange={(e) => setRepOpeningInput(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-1.5 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                  />
+                </div>
+              ) : (
+                <div className="font-mono text-base font-bold text-slate-900 tabular-nums">
+                  {formatRupiah(autoOpeningBalance)}
+                </div>
+              )}
+            </div>
+
+            {/* Pemasukan List */}
+            <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/30 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-emerald-950">
+                  Pemasukan &amp; Keterangan Pemasukan
+                </span>
+                <span className="font-mono text-xs font-semibold text-emerald-800 tabular-nums">
+                  +{formatRupiah(totalDraftIncome)}
+                </span>
               </div>
+
+              <div className="space-y-2">
+                {repIncomes.map((row, idx) => (
+                  <div key={row.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <div className="sm:col-span-4">
+                      <input
+                        type="number"
+                        min={0}
+                        aria-label={`Nominal pemasukan ${idx + 1}`}
+                        value={row.amount}
+                        onChange={(e) =>
+                          setRepIncomes((prev) =>
+                            prev.map((item) =>
+                              item.id === row.id ? { ...item, amount: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Pemasukan (Rp)"
+                        className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      />
+                    </div>
+                    <div className="sm:col-span-7">
+                      <input
+                        type="text"
+                        aria-label={`Keterangan pemasukan ${idx + 1}`}
+                        value={row.description}
+                        onChange={(e) =>
+                          setRepIncomes((prev) =>
+                            prev.map((item) =>
+                              item.id === row.id ? { ...item, description: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Keterangan Pemasukan"
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      />
+                    </div>
+                    <div className="sm:col-span-1 flex justify-end">
+                      {repIncomes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRepIncomes((prev) => prev.filter((item) => item.id !== row.id))
+                          }
+                          aria-label={`Hapus baris pemasukan ${idx + 1}`}
+                          className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setRepIncomes((prev) => [...prev, makeBlankCashLine('in')])}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:text-emerald-950"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Tambah pemasukan</span>
+              </button>
+            </div>
+
+            {/* Pengeluaran List */}
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-900">
+                  Pengeluaran &amp; Keterangan Pengeluaran
+                </span>
+                <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums">
+                  -{formatRupiah(totalDraftExpense)}
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {repExpenses.map((row, idx) => (
+                  <div key={row.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <div className="sm:col-span-4">
+                      <input
+                        type="number"
+                        min={0}
+                        aria-label={`Nominal pengeluaran ${idx + 1}`}
+                        value={row.amount}
+                        onChange={(e) =>
+                          setRepExpenses((prev) =>
+                            prev.map((item) =>
+                              item.id === row.id ? { ...item, amount: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Pengeluaran (Rp)"
+                        className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      />
+                    </div>
+                    <div className="sm:col-span-7">
+                      <input
+                        type="text"
+                        aria-label={`Keterangan pengeluaran ${idx + 1}`}
+                        value={row.description}
+                        onChange={(e) =>
+                          setRepExpenses((prev) =>
+                            prev.map((item) =>
+                              item.id === row.id ? { ...item, description: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Keterangan Pengeluaran"
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      />
+                    </div>
+                    <div className="sm:col-span-1 flex justify-end">
+                      {repExpenses.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRepExpenses((prev) => prev.filter((item) => item.id !== row.id))
+                          }
+                          aria-label={`Hapus baris pengeluaran ${idx + 1}`}
+                          className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setRepExpenses((prev) => [...prev, makeBlankCashLine('out')])}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-950"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Tambah pengeluaran</span>
+              </button>
+            </div>
+
+            {/* Live Saldo Akhir Summary */}
+            <div className="p-3.5 rounded-xl border border-emerald-800/20 bg-emerald-950 text-white flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] text-emerald-200">Saldo akhir</div>
+                <div className="text-[11px] text-emerald-100/80 font-mono tabular-nums mt-0.5">
+                  {formatRupiah(effectiveOpeningBalance)} + {formatRupiah(totalDraftIncome)} -{' '}
+                  {formatRupiah(totalDraftExpense)}
+                </div>
+              </div>
+              <div className="font-mono text-lg font-bold tabular-nums">
+                {formatRupiah(computedClosingBalance)}
+              </div>
+            </div>
+
+            {/* Catatan */}
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Catatan
+              </label>
+              <textarea
+                rows={2}
+                value={repNotes}
+                onChange={(e) => setRepNotes(e.target.value)}
+                placeholder="Catatan tambahan laporan kas bulan ini (opsional)"
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -1184,8 +1487,8 @@ export function PengurusDashboardPanel({
                 <input
                   type="text"
                   required
-                  value={txRecorder}
-                  onChange={(e) => setTxRecorder(e.target.value)}
+                  value={repRecorder}
+                  onChange={(e) => setRepRecorder(e.target.value)}
                   className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 />
               </div>
@@ -1199,22 +1502,22 @@ export function PengurusDashboardPanel({
                 <span>
                   {txSubmitting
                     ? 'Menyimpan...'
-                    : editingTxId
-                      ? 'Simpan Perubahan Kas'
-                      : 'Simpan Mutasi Kas'}
+                    : editingReportId
+                      ? 'Simpan Perubahan Laporan'
+                      : 'Simpan Laporan Kas'}
                 </span>
               </button>
             </div>
           </form>
 
-          {/* Kas Entries List with Edit & Delete */}
+          {/* Daftar Laporan Kas Divisi */}
           <div className="lg:col-span-6 lg:border-l lg:border-slate-100 lg:pl-6 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-semibold text-slate-800">
-                Daftar Mutasi Kas ({filteredTreasury.length})
+                Daftar Laporan Kas Divisi ({filteredReports.length})
               </div>
               <select
-                aria-label="Filter mutasi berdasarkan divisi"
+                aria-label="Filter laporan berdasarkan divisi"
                 value={txFilterDiv}
                 onChange={(e) => setTxFilterDiv(e.target.value)}
                 className="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg"
@@ -1228,78 +1531,140 @@ export function PengurusDashboardPanel({
               </select>
             </div>
 
-            <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto pr-1">
-              {filteredTreasury.map((trx) => {
-                const confirming = confirmDeleteTxId === trx.id;
-                const isEditingThis = editingTxId === trx.id;
-                return (
-                  <div
-                    key={trx.id}
-                    className={`py-2.5 px-2 rounded-lg flex items-center justify-between gap-3 ${
-                      isEditingThis ? 'bg-emerald-50/70' : ''
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-slate-900 truncate">
-                        {trx.description}
-                      </div>
-                      <div className="text-[11px] text-slate-500 font-mono tabular-nums">
-                        {getDivisionShortLabel(trx.divisionId, divisions)} ·{' '}
-                        {formatDateId(trx.date)} ·{' '}
-                        <span
-                          className={
-                            trx.type === 'pemasukan'
-                              ? 'text-emerald-800 font-semibold'
-                              : 'text-slate-700 font-semibold'
-                          }
-                        >
-                          {trx.type === 'pemasukan' ? '+' : '-'}
-                          {formatRupiah(trx.amount)}
-                        </span>
-                      </div>
-                    </div>
+            {filteredReports.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl">
+                Belum ada laporan kas divisi untuk filter ini.
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-[680px] overflow-y-auto pr-1">
+                {filteredReports.map((rep) => {
+                  const confirming = confirmDeleteReportId === rep.id;
+                  const isEditingThis = editingReportId === rep.id;
+                  const sumIn = rep.incomes.reduce((s, l) => s + l.amount, 0);
+                  const sumOut = rep.expenses.reduce((s, l) => s + l.amount, 0);
 
-                    {confirming ? (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTx(trx.id)}
-                          className="px-2 py-1 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
-                        >
-                          Hapus
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteTxId(null)}
-                          className="px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-100 rounded"
-                        >
-                          Batal
-                        </button>
+                  return (
+                    <div
+                      key={rep.id}
+                      className={`p-3.5 rounded-xl border space-y-2 ${
+                        isEditingThis
+                          ? 'border-emerald-600 bg-emerald-50/50'
+                          : 'border-slate-200 bg-white'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-900">
+                            <span>{getDivisionShortLabel(rep.divisionId, divisions)}</span>
+                            <span className="text-slate-300">·</span>
+                            <span className="text-emerald-800">{formatMonthId(rep.monthKey)}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                            Tanggal: {formatDateId(rep.date)} · {rep.referenceCode}
+                          </div>
+                        </div>
+
+                        {confirming ? (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReport(rep.id)}
+                              className="px-2 py-1 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                            >
+                              Hapus
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteReportId(null)}
+                              className="px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-100 rounded"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => startEditReport(rep)}
+                              aria-label={`Edit laporan kas ${getDivisionShortLabel(rep.divisionId, divisions)} ${formatMonthId(rep.monthKey)}`}
+                              className="p-1.5 text-slate-500 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteReportId(rep.id)}
+                              aria-label={`Hapus laporan kas ${getDivisionShortLabel(rep.divisionId, divisions)} ${formatMonthId(rep.monthKey)}`}
+                              className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    ) : (
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => startEditTx(trx)}
-                          aria-label={`Edit mutasi ${trx.description}`}
-                          className="p-1.5 text-slate-500 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors"
-                        >
-                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteTxId(trx.id)}
-                          aria-label={`Hapus mutasi ${trx.description}`}
-                          className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 text-[11px] font-mono tabular-nums">
+                        <div>
+                          <div className="font-sans text-slate-500">Saldo awal</div>
+                          <div className="font-semibold text-slate-800">
+                            {formatRupiah(rep.openingBalance)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-sans text-slate-500">
+                            Pemasukan ({rep.incomes.length})
+                          </div>
+                          <div className="font-semibold text-emerald-800">
+                            +{formatRupiah(sumIn)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-sans text-slate-500">
+                            Pengeluaran ({rep.expenses.length})
+                          </div>
+                          <div className="font-semibold text-slate-700">
+                            -{formatRupiah(sumOut)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-sans text-slate-500">Saldo akhir</div>
+                          <div className="font-bold text-slate-900">
+                            {formatRupiah(rep.closingBalance)}
+                          </div>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+
+                      {(rep.incomes.length > 0 || rep.expenses.length > 0) && (
+                        <div className="text-[11px] text-slate-600 space-y-1 pt-1.5 border-t border-slate-100">
+                          {rep.incomes.map((line) => (
+                            <div key={line.id} className="flex justify-between gap-2">
+                              <span className="truncate">+ {line.description}</span>
+                              <span className="font-mono text-emerald-800 tabular-nums shrink-0">
+                                {formatRupiah(line.amount)}
+                              </span>
+                            </div>
+                          ))}
+                          {rep.expenses.map((line) => (
+                            <div key={line.id} className="flex justify-between gap-2">
+                              <span className="truncate">- {line.description}</span>
+                              <span className="font-mono text-slate-700 tabular-nums shrink-0">
+                                {formatRupiah(line.amount)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {rep.notes && (
+                        <div className="text-[11px] text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5">
+                          <span className="font-semibold text-slate-700">Catatan:</span> {rep.notes}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -3304,14 +3669,14 @@ export const PENGURUS_TOOL_ITEMS: Array<{
 }> = [
   {
     id: 'input_kas',
-    label: 'Kas Divisi',
-    description: 'Tambah, edit & hapus mutasi kas',
+    label: 'Laporan Kas Divisi',
+    description: 'Catat tanggal, saldo awal otomatis, pemasukan, pengeluaran & saldo akhir',
     icon: Wallet,
   },
   {
     id: 'alert_prioritas',
-    label: 'Alert & Hotline',
-    description: 'Siarkan alert darurat & atur nomor hotline warga',
+    label: 'Alert & Satgas',
+    description: 'Siarkan alert darurat & atur nomor Satgas Anti Bullying dan Kekerasan',
     icon: AlertTriangle,
   },
   {
@@ -3365,7 +3730,7 @@ export const PENGURUS_TOOL_ITEMS: Array<{
   {
     id: 'identitas_web',
     label: 'Judul & Identitas Web',
-    description: 'Ubah judul web, hotline & identitas wilayah RT/RW',
+    description: 'Ubah judul web, nomor Satgas & identitas wilayah RT/RW',
     icon: Globe,
     superadminOnly: true,
   },

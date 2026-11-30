@@ -2,6 +2,7 @@ import { Clock } from 'lucide-react';
 import { formatMonthId, formatRupiah, getMonthKey, getStatusMeta } from '../lib/format';
 import type {
   AgendaItem,
+  DivisionCashReport,
   DivisionInfo,
   ProposalItem,
   ProposalStatus,
@@ -11,18 +12,22 @@ import type {
 interface DivisionCashChartProps {
   divisions: DivisionInfo[];
   treasury: TreasuryTransaction[];
+  divisionReports?: DivisionCashReport[];
   monthKey: string;
 }
 
 export function DivisionCashInfographic({
   divisions,
   treasury,
+  divisionReports = [],
   monthKey,
 }: DivisionCashChartProps) {
   const monthly = treasury.filter((t) => getMonthKey(t.date) === monthKey);
+  const monthReports = divisionReports.filter((r) => r.monthKey === monthKey);
 
   const rows = divisions.map((div) => {
     const items = monthly.filter((t) => t.divisionId === div.id);
+    const reports = monthReports.filter((r) => r.divisionId === div.id);
     const income = items
       .filter((t) => t.type === 'pemasukan')
       .reduce((s, t) => s + t.amount, 0);
@@ -32,7 +37,7 @@ export function DivisionCashInfographic({
     return {
       id: div.id,
       shortName: div.shortName,
-      hasReported: items.length > 0,
+      hasReported: items.length > 0 || reports.length > 0,
       income,
       expense,
     };
@@ -116,6 +121,7 @@ export function DivisionCashInfographic({
 interface CivicInfographicsProps {
   divisions: DivisionInfo[];
   treasury: TreasuryTransaction[];
+  divisionReports?: DivisionCashReport[];
   proposals: ProposalItem[];
   agenda: AgendaItem[];
   monthKey: string;
@@ -133,6 +139,7 @@ const STATUS_COLOR_HEX: Record<ProposalStatus, string> = {
 export function CivicInfographics({
   divisions,
   treasury,
+  divisionReports = [],
   proposals,
   agenda,
   monthKey,
@@ -162,8 +169,11 @@ export function CivicInfographics({
 
   // 2. Division Reporting Gauge
   const monthlyTx = treasury.filter((t) => getMonthKey(t.date) === monthKey);
-  const reportedCount = divisions.filter((d) =>
-    monthlyTx.some((t) => t.divisionId === d.id)
+  const monthlyReps = divisionReports.filter((r) => r.monthKey === monthKey);
+  const reportedCount = divisions.filter(
+    (d) =>
+      monthlyTx.some((t) => t.divisionId === d.id) ||
+      monthlyReps.some((r) => r.divisionId === d.id)
   ).length;
   const reportPct =
     divisions.length > 0 ? Math.round((reportedCount / divisions.length) * 100) : 0;
@@ -181,6 +191,7 @@ export function CivicInfographics({
         <DivisionCashInfographic
           divisions={divisions}
           treasury={treasury}
+          divisionReports={divisionReports}
           monthKey={monthKey}
         />
       </div>

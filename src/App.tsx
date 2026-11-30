@@ -383,6 +383,7 @@ export default function App() {
               <KasDivisiSection
                 divisions={state.divisions}
                 treasury={state.treasury}
+                divisionReports={state.divisionReports || []}
                 role="warga"
               />
             )}
@@ -438,9 +439,9 @@ export default function App() {
                   ·{' '}
                   <a
                     href={footerHotline.telHref}
-                    className="font-medium text-emerald-800 hover:underline font-mono tabular-nums"
+                    className="inline-flex items-center gap-1 font-semibold text-red-700 hover:text-red-800 hover:underline font-mono tabular-nums"
                   >
-                    Hotline {footerHotline.display}
+                    <span>Satgas Anti Bullying dan Kekerasan: {footerHotline.display}</span>
                   </a>
                 </>
               )}

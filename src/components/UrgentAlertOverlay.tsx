@@ -1,12 +1,15 @@
 import {
+  Activity,
   AlertTriangle,
   ChevronRight,
   Flame,
   HeartHandshake,
   MapPin,
   PhoneCall,
+  ShieldAlert,
   ShieldCheck,
   User,
+  Waves,
   X,
 } from 'lucide-react';
 import { useEffect } from 'react';
@@ -35,6 +38,36 @@ const ALERT_THEME: Record<
     modalSub: 'text-red-100',
     modalCta: 'bg-red-700 hover:bg-red-800 text-white',
     icon: Flame,
+  },
+  banjir: {
+    kicker: 'SIAGA DARURAT BANJIR',
+    bannerWrap: 'bg-blue-700 border-b border-blue-800 text-white',
+    bannerTitle: 'text-white',
+    bannerBtn: 'bg-white text-blue-900 hover:bg-blue-50',
+    modalHeader: 'bg-blue-700 text-white',
+    modalSub: 'text-blue-100',
+    modalCta: 'bg-blue-700 hover:bg-blue-800 text-white',
+    icon: Waves,
+  },
+  gempa: {
+    kicker: 'PERINGATAN DARURAT GEMPA',
+    bannerWrap: 'bg-amber-600 border-b border-amber-700 text-white',
+    bannerTitle: 'text-white',
+    bannerBtn: 'bg-white text-amber-900 hover:bg-amber-50',
+    modalHeader: 'bg-amber-600 text-white',
+    modalSub: 'text-amber-50',
+    modalCta: 'bg-amber-700 hover:bg-amber-800 text-white',
+    icon: Activity,
+  },
+  kejahatan: {
+    kicker: 'SIAGA KEAMANAN & KEJAHATAN',
+    bannerWrap: 'bg-rose-900 border-b border-rose-950 text-white',
+    bannerTitle: 'text-white',
+    bannerBtn: 'bg-white text-rose-950 hover:bg-rose-50',
+    modalHeader: 'bg-rose-900 text-white',
+    modalSub: 'text-rose-200',
+    modalCta: 'bg-rose-900 hover:bg-rose-950 text-white',
+    icon: ShieldAlert,
   },
   bencana: {
     kicker: 'PERINGATAN DARURAT BENCANA',
@@ -248,10 +281,11 @@ export function UrgentAlertModal({
               {hotline && (
                 <a
                   href={hotline.telHref}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-red-700 hover:bg-red-800 border border-red-800 rounded-lg transition-colors"
                 >
-                  <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="font-mono tabular-nums">{hotline.display}</span>
+                  <PhoneCall className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Satgas Anti Bullying dan Kekerasan</span>
+                  <span className="font-mono tabular-nums">· {hotline.display}</span>
                 </a>
               )}
               <button

@@ -15,6 +15,8 @@ import type {
   AgendaItem,
   AuthRole,
   AuthUser,
+  CashEntryLine,
+  DivisionCashReport,
   DivisionId,
   DivisionInfo,
   HeroConfig,
@@ -45,20 +47,62 @@ const FCM_TOKENS_FILE = path.join(DATA_DIR, 'rt-fcm-tokens.json');
 const IS_SERVERLESS = Boolean(
   process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
 );
-const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
-const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-const USE_SUPABASE = Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
 
+function stripSurroundingQuotes(val: string | undefined): string {
+  return (val || '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+}
+
+const RAW_SUPABASE_URL = stripSurroundingQuotes(
+  process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
+);
+const SUPABASE_SERVICE_ROLE_KEY = stripSurroundingQuotes(
+  process.env.SUPABASE_SERVICE_ROLE_KEY
+);
+const USE_SUPABASE = Boolean(RAW_SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
+
+let SUPABASE_URL = RAW_SUPABASE_URL;
 let supabaseInitError: string | null = null;
 let supabaseAdmin: SupabaseClient | null = null;
+let supabaseFallbackToLocal = false;
+
+function isSupabaseActive(): boolean {
+  return (
+    USE_SUPABASE &&
+    !supabaseInitError &&
+    Boolean(supabaseAdmin) &&
+    !supabaseFallbackToLocal
+  );
+}
 
 if (USE_SUPABASE) {
   try {
-    if (!/^https?:\/\/.+/.test(SUPABASE_URL)) {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(RAW_SUPABASE_URL);
+    } catch {
       throw new Error(
-        `SUPABASE_URL tidak valid ("${SUPABASE_URL.slice(0, 30)}"). Harus diawali https://`
+        `SUPABASE_URL tidak valid ("${RAW_SUPABASE_URL.slice(0, 40)}"). Harus berupa URL valid seperti https://<project-id>.supabase.co`
       );
     }
+    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+      throw new Error(
+        `SUPABASE_URL harus diawali https:// (ditemukan "${parsedUrl.protocol}")`
+      );
+    }
+    if (
+      parsedUrl.hostname === 'supabase.com' ||
+      parsedUrl.hostname.endsWith('.supabase.com') ||
+      parsedUrl.pathname.includes('/dashboard')
+    ) {
+      throw new Error(
+        'SUPABASE_URL berisi URL dashboard Supabase, bukan Project API URL (contoh benar: https://<project-id>.supabase.co).'
+      );
+    }
+    // Use clean origin for standard *.supabase.co URLs to avoid accidental trailing paths
+    SUPABASE_URL = parsedUrl.hostname.endsWith('.supabase.co')
+      ? parsedUrl.origin
+      : RAW_SUPABASE_URL.replace(/\/+$/, '');
+
     if (
       SUPABASE_SERVICE_ROLE_KEY === 'SUPABASE_SERVICE_ROLE_KEY' ||
       SUPABASE_SERVICE_ROLE_KEY.length < 20
@@ -67,13 +111,25 @@ if (USE_SUPABASE) {
         'SUPABASE_SERVICE_ROLE_KEY masih berisi placeholder atau terlalu pendek. Salin nilai asli dari Supabase Project Settings -> API Keys.'
       );
     }
+    if (SUPABASE_SERVICE_ROLE_KEY.startsWith('sb_publishable_')) {
+      throw new Error(
+        'SUPABASE_SERVICE_ROLE_KEY memakai Publishable/Anon key (sb_publishable_...), bukan Secret / service_role key.'
+      );
+    }
     supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   } catch (err) {
     supabaseInitError =
       err instanceof Error ? err.message : 'Gagal inisialisasi klien Supabase admin.';
-    console.error('Supabase init error:', supabaseInitError);
+    if (IS_SERVERLESS) {
+      console.error('Supabase init error:', supabaseInitError);
+    } else {
+      console.warn(
+        `Supabase tidak aktif di mode lokal (${supabaseInitError}). Menggunakan penyimpanan lokal data/rt-state.json.`
+      );
+      supabaseFallbackToLocal = true;
+    }
   }
 }
 
@@ -206,7 +262,7 @@ function loadLocalFcmTokens(): StoredFcmToken[] {
 }
 
 function saveLocalFcmTokens(items: StoredFcmToken[]): void {
-  if (USE_SUPABASE || IS_SERVERLESS) return;
+  if (isSupabaseActive() || IS_SERVERLESS) return;
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -223,7 +279,7 @@ async function upsertFcmToken(
   userAgent?: string
 ): Promise<void> {
   const now = new Date().toISOString();
-  if (USE_SUPABASE && supabaseAdmin) {
+  if (isSupabaseActive() && supabaseAdmin) {
     const { error } = await supabaseAdmin.from('fcm_tokens').upsert(
       {
         token,
@@ -246,7 +302,7 @@ async function upsertFcmToken(
 
 async function deleteFcmTokens(tokens: string[]): Promise<void> {
   if (tokens.length === 0) return;
-  if (USE_SUPABASE && supabaseAdmin) {
+  if (isSupabaseActive() && supabaseAdmin) {
     await supabaseAdmin.from('fcm_tokens').delete().in('token', tokens);
     return;
   }
@@ -256,7 +312,7 @@ async function deleteFcmTokens(tokens: string[]): Promise<void> {
 }
 
 async function listFcmTokens(): Promise<string[]> {
-  if (USE_SUPABASE && supabaseAdmin) {
+  if (isSupabaseActive() && supabaseAdmin) {
     const { data, error } = await supabaseAdmin.from('fcm_tokens').select('token');
     if (error) {
       console.error('Supabase fcm_tokens select error:', error.message);
@@ -422,6 +478,12 @@ function buildAlertPushCopy(alert: UrgentAlertItem): { title: string; body: stri
   let prefix = '[PERINGATAN DARURAT]';
   if (alert.category === 'kebakaran') {
     prefix = '[SIAGA KEBAKARAN]';
+  } else if (alert.category === 'banjir') {
+    prefix = '[SIAGA BANJIR]';
+  } else if (alert.category === 'gempa') {
+    prefix = '[PERINGATAN GEMPA]';
+  } else if (alert.category === 'kejahatan') {
+    prefix = '[WASPADA KEJAHATAN]';
   } else if (alert.category === 'bencana') {
     prefix = '[PERINGATAN BENCANA]';
   } else if (alert.category === 'kematian') {
@@ -601,7 +663,7 @@ function sortOfficialsByHierarchy(list: RtOfficial[]): RtOfficial[] {
 }
 
 function createSeedState(): RtSnapshotState {
-  return {
+  const seed: RtSnapshotState = {
     siteSettings: {
       webTitle: 'Portal Warga',
       regionCode: 'RT 01 / RW 05',
@@ -1306,6 +1368,168 @@ function createSeedState(): RtSnapshotState {
     ],
     alerts: [],
   };
+
+  const bootstrapped = bootstrapDivisionReportsFromTreasury(
+    seed.treasury,
+    seed.divisions
+  );
+  seed.divisionReports = bootstrapped.reports;
+  seed.treasury = bootstrapped.treasury;
+  return seed;
+}
+
+function recalculateReportsAndSyncTreasury(
+  rawReports: DivisionCashReport[],
+  existingTreasury: TreasuryTransaction[],
+  divisions: DivisionInfo[]
+): {
+  reports: DivisionCashReport[];
+  treasury: TreasuryTransaction[];
+} {
+  const chronological = [...rawReports].sort((a, b) => {
+    const mCmp = a.monthKey.localeCompare(b.monthKey);
+    if (mCmp !== 0) return mCmp;
+    const dCmp = a.date.localeCompare(b.date);
+    if (dCmp !== 0) return dCmp;
+    return a.updatedAt.localeCompare(b.updatedAt);
+  });
+
+  const prevClosingByDiv = new Map<string, number>();
+  const computed = chronological.map((rep) => {
+    const prevClosing = prevClosingByDiv.get(rep.divisionId) ?? 0;
+    const openingBalance = rep.openingBalanceOverride
+      ? Math.round(rep.openingBalance || 0)
+      : prevClosing;
+    const totalIncome = rep.incomes.reduce((s, item) => s + (item.amount || 0), 0);
+    const totalExpense = rep.expenses.reduce((s, item) => s + (item.amount || 0), 0);
+    const closingBalance = openingBalance + totalIncome - totalExpense;
+    prevClosingByDiv.set(rep.divisionId, closingBalance);
+    return {
+      ...rep,
+      openingBalance,
+      closingBalance,
+    };
+  });
+
+  const sortedNewest = [...computed].sort((a, b) => {
+    const dCmp = b.date.localeCompare(a.date);
+    if (dCmp !== 0) return dCmp;
+    return b.updatedAt.localeCompare(a.updatedAt);
+  });
+
+  const standaloneTransactions = existingTreasury.filter((t) => !t.reportId);
+  const reportTransactions: TreasuryTransaction[] = [];
+
+  for (const rep of sortedNewest) {
+    const division = divisions.find((d) => d.id === rep.divisionId);
+    const prefix =
+      (division?.shortName || rep.divisionId)
+        .replace(/[^a-zA-Z]/g, '')
+        .slice(0, 3)
+        .toUpperCase() || 'KAS';
+
+    rep.incomes.forEach((line, idx) => {
+      reportTransactions.push({
+        id: `${rep.id}-in-${line.id || idx + 1}`,
+        reportId: rep.id,
+        divisionId: rep.divisionId,
+        date: rep.date,
+        description: line.description,
+        type: 'pemasukan',
+        amount: line.amount,
+        recordedBy: rep.recordedBy,
+        referenceCode: `${rep.referenceCode || `LAP-${prefix}`}-M${idx + 1}`,
+      });
+    });
+
+    rep.expenses.forEach((line, idx) => {
+      reportTransactions.push({
+        id: `${rep.id}-out-${line.id || idx + 1}`,
+        reportId: rep.id,
+        divisionId: rep.divisionId,
+        date: rep.date,
+        description: line.description,
+        type: 'pengeluaran',
+        amount: line.amount,
+        recordedBy: rep.recordedBy,
+        referenceCode: `${rep.referenceCode || `LAP-${prefix}`}-K${idx + 1}`,
+      });
+    });
+  }
+
+  const treasury = [...reportTransactions, ...standaloneTransactions].sort((a, b) =>
+    b.date.localeCompare(a.date)
+  );
+
+  return {
+    reports: sortedNewest,
+    treasury,
+  };
+}
+
+function bootstrapDivisionReportsFromTreasury(
+  treasury: TreasuryTransaction[],
+  divisions: DivisionInfo[]
+): {
+  reports: DivisionCashReport[];
+  treasury: TreasuryTransaction[];
+} {
+  const groups = new Map<string, TreasuryTransaction[]>();
+  for (const trx of treasury) {
+    const monthKey = (trx.date || '').slice(0, 7);
+    if (!monthKey) continue;
+    const key = `${trx.divisionId}__${monthKey}`;
+    const list = groups.get(key) || [];
+    list.push(trx);
+    groups.set(key, list);
+  }
+
+  const rawReports: DivisionCashReport[] = [];
+  let seq = 1;
+  for (const [key, items] of groups.entries()) {
+    const [divisionId, monthKey] = key.split('__');
+    const sortedItems = [...items].sort((a, b) => b.date.localeCompare(a.date));
+    const latestDate = sortedItems[0]?.date || `${monthKey}-15`;
+    const incomes: CashEntryLine[] = sortedItems
+      .filter((t) => t.type === 'pemasukan')
+      .map((t, idx) => ({
+        id: `in-${seq}-${idx + 1}`,
+        amount: t.amount,
+        description: t.description,
+      }));
+    const expenses: CashEntryLine[] = sortedItems
+      .filter((t) => t.type === 'pengeluaran')
+      .map((t, idx) => ({
+        id: `out-${seq}-${idx + 1}`,
+        amount: t.amount,
+        description: t.description,
+      }));
+    const division = divisions.find((d) => d.id === divisionId);
+    const prefix =
+      (division?.shortName || divisionId)
+        .replace(/[^a-zA-Z]/g, '')
+        .slice(0, 3)
+        .toUpperCase() || 'KAS';
+
+    rawReports.push({
+      id: `rep-${divisionId}-${monthKey}`,
+      divisionId,
+      monthKey,
+      date: latestDate,
+      openingBalance: 0,
+      openingBalanceOverride: false,
+      incomes,
+      expenses,
+      closingBalance: 0,
+      notes: '',
+      recordedBy: sortedItems[0]?.recordedBy || 'Bendahara RT',
+      referenceCode: `LAP-${prefix}-${monthKey.replace('-', '')}`,
+      updatedAt: `${latestDate}T12:00:00.000Z`,
+    });
+    seq += 1;
+  }
+
+  return recalculateReportsAndSyncTreasury(rawReports, [], divisions);
 }
 
 const ALLOWED_NOTIFICATION_TYPES = new Set<NotificationItem['type']>([
@@ -1422,11 +1646,20 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
     parsed.alerts = [];
     mutated = true;
   }
+  if (!Array.isArray(parsed.divisionReports)) {
+    const bootstrapped = bootstrapDivisionReportsFromTreasury(
+      Array.isArray(parsed.treasury) ? parsed.treasury : [],
+      parsed.divisions || []
+    );
+    parsed.divisionReports = bootstrapped.reports;
+    parsed.treasury = bootstrapped.treasury;
+    mutated = true;
+  }
   return { normalized: parsed, mutated };
 }
 
 function loadState(): RtSnapshotState {
-  if (USE_SUPABASE || IS_SERVERLESS) {
+  if (isSupabaseActive() || IS_SERVERLESS) {
     return createSeedState();
   }
   try {
@@ -1454,7 +1687,7 @@ function loadState(): RtSnapshotState {
 
 function saveState(nextState: RtSnapshotState): void {
   dirtyState = true;
-  if (USE_SUPABASE || IS_SERVERLESS) {
+  if (isSupabaseActive() || IS_SERVERLESS) {
     return;
   }
   try {
@@ -1526,7 +1759,7 @@ function createSeedAuthStore(): AuthStoreData {
 
 function saveAuthStore(store: AuthStoreData): void {
   dirtyAuth = true;
-  if (USE_SUPABASE || IS_SERVERLESS) {
+  if (isSupabaseActive() || IS_SERVERLESS) {
     return;
   }
   try {
@@ -1540,7 +1773,7 @@ function saveAuthStore(store: AuthStoreData): void {
 }
 
 function loadAuthStore(): AuthStoreData {
-  if (USE_SUPABASE || IS_SERVERLESS) {
+  if (isSupabaseActive() || IS_SERVERLESS) {
     return createSeedAuthStore();
   }
   try {
@@ -1832,13 +2065,13 @@ app.use(express.json({ limit: '2mb' }));
 
 // Health endpoint runs before Supabase sync so deployment checks always return diagnostics
 app.get('/api/health', async (_req, res) => {
-  let dbOk = !USE_SUPABASE && !IS_SERVERLESS;
+  let dbOk = !isSupabaseActive() && !IS_SERVERLESS;
   let dbError: string | null = supabaseInitError;
   if (IS_SERVERLESS && !USE_SUPABASE) {
     dbOk = false;
     dbError =
       'SUPABASE_URL atau SUPABASE_SERVICE_ROLE_KEY belum terisi di Environment Variables Vercel (Production).';
-  } else if (USE_SUPABASE && supabaseAdmin) {
+  } else if (isSupabaseActive() && supabaseAdmin) {
     try {
       await syncFromSupabase();
       dbOk = true;
@@ -1850,7 +2083,7 @@ app.get('/api/health', async (_req, res) => {
   const fcmTokens = await listFcmTokens().catch(() => []);
   res.json({
     ok: dbOk,
-    storage: USE_SUPABASE ? 'supabase' : 'local-json',
+    storage: isSupabaseActive() ? 'supabase' : 'local-json',
     serverless: IS_SERVERLESS,
     hasSupabaseUrl: Boolean(SUPABASE_URL),
     hasServiceRoleKey: Boolean(SUPABASE_SERVICE_ROLE_KEY),
@@ -2048,11 +2281,11 @@ app.get('/api/cron/keepalive', async (req, res) => {
   }
 
   const pingedAt = new Date().toISOString();
-  if (!USE_SUPABASE || !supabaseAdmin) {
+  if (!isSupabaseActive() || !supabaseAdmin) {
     res.status(IS_SERVERLESS ? 500 : 200).json({
       ok: !IS_SERVERLESS,
       pingedAt,
-      storage: USE_SUPABASE ? 'supabase' : 'local-json',
+      storage: isSupabaseActive() ? 'supabase' : 'local-json',
       message: supabaseInitError || 'Supabase belum dikonfigurasi.',
     });
     return;
@@ -2086,6 +2319,10 @@ app.get('/api/cron/keepalive', async (req, res) => {
 
 if (USE_SUPABASE || IS_SERVERLESS) {
   app.use('/api', async (_req, res, next) => {
+    if (supabaseFallbackToLocal && !IS_SERVERLESS) {
+      next();
+      return;
+    }
     if (supabaseInitError) {
       res.status(500).json({ error: supabaseInitError });
       return;
@@ -2116,12 +2353,26 @@ if (USE_SUPABASE || IS_SERVERLESS) {
       }) as typeof res.json;
       next();
     } catch (err) {
-      console.error('Supabase sync failed:', err);
       const rawMsg = err instanceof Error ? err.message : 'Unknown error';
+      if (!IS_SERVERLESS) {
+        console.warn(
+          `Supabase sync gagal di mode lokal (${rawMsg}). Beralih otomatis ke data/rt-state.json.`
+        );
+        supabaseFallbackToLocal = true;
+        supabaseInitError = rawMsg;
+        state = loadState();
+        authStore = loadAuthStore();
+        next();
+        return;
+      }
+      console.error('Supabase sync failed:', err);
       let friendly = 'Gagal terhubung ke database Supabase.';
       if (/invalid api key|jwt/i.test(rawMsg)) {
         friendly =
           'SUPABASE_SERVICE_ROLE_KEY tidak valid. Pastikan Anda mengisi nilai key asli dari Supabase (bukan nama variabelnya), lalu Redeploy di Vercel.';
+      } else if (/invalid path|invalid url/i.test(rawMsg)) {
+        friendly =
+          'SUPABASE_URL tidak valid (memiliki path yang salah). Pastikan formatnya hanya https://<project-id>.supabase.co tanpa tambahan path.';
       } else if (/permission denied/i.test(rawMsg)) {
         friendly =
           'Izin tabel Supabase ditolak (permission denied). Jalankan perintah GRANT terbaru di SQL Editor Supabase dan pastikan SUPABASE_SERVICE_ROLE_KEY memakai Secret/service_role key.';
@@ -3046,6 +3297,276 @@ app.delete('/api/treasury/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ ok: true, transactionId: id });
 });
 
+function sanitizeCashLines(raw: unknown, prefix: string): CashEntryLine[] {
+  if (!Array.isArray(raw)) return [];
+  const lines: CashEntryLine[] = [];
+  raw.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const obj = item as Partial<CashEntryLine>;
+    const amount =
+      typeof obj.amount === 'number' && Number.isFinite(obj.amount)
+        ? Math.max(0, Math.round(obj.amount))
+        : 0;
+    const description = typeof obj.description === 'string' ? obj.description.trim() : '';
+    if (amount <= 0) return;
+    lines.push({
+      id:
+        typeof obj.id === 'string' && obj.id.trim()
+          ? obj.id.trim().slice(0, 60)
+          : `${prefix}-${Date.now()}-${idx + 1}`,
+      amount,
+      description: (description || (prefix === 'in' ? 'Pemasukan kas divisi' : 'Pengeluaran kas divisi')).slice(0, 160),
+    });
+  });
+  return lines;
+}
+
+app.post('/api/kas-reports', requirePengurusOrSuperadmin, async (req: AuthedRequest, res) => {
+  const body = (req.body || {}) as Partial<{
+    divisionId: DivisionId;
+    date: string;
+    openingBalance: number;
+    openingBalanceOverride: boolean;
+    incomes: CashEntryLine[];
+    expenses: CashEntryLine[];
+    notes: string;
+    recordedBy: string;
+  }>;
+
+  const divisionId = body.divisionId;
+  const date = (body.date || new Date().toISOString().slice(0, 10)).trim();
+  const monthKey = date.slice(0, 7);
+  if (!isValidDivision(divisionId) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    res.status(400).json({ error: 'Divisi atau tanggal laporan kas tidak valid.' });
+    return;
+  }
+
+  const incomes = sanitizeCashLines(body.incomes, 'in');
+  const expenses = sanitizeCashLines(body.expenses, 'out');
+  const notes = (body.notes || '').trim().slice(0, 400);
+  const openingBalanceOverride = Boolean(body.openingBalanceOverride);
+  const openingBalanceInput =
+    typeof body.openingBalance === 'number' && Number.isFinite(body.openingBalance)
+      ? Math.round(body.openingBalance)
+      : 0;
+
+  if (incomes.length === 0 && expenses.length === 0 && !openingBalanceOverride && !notes) {
+    res.status(400).json({
+      error: 'Isi minimal satu item pemasukan, pengeluaran, ubah saldo awal, atau catatan laporan.',
+    });
+    return;
+  }
+
+  const division = state.divisions.find((d) => d.id === divisionId);
+  const prefix =
+    (division?.shortName || divisionId)
+      .replace(/[^a-zA-Z]/g, '')
+      .slice(0, 3)
+      .toUpperCase() || 'KAS';
+
+  const now = new Date().toISOString();
+  const newReport: DivisionCashReport = {
+    id: `rep-${Date.now()}`,
+    divisionId,
+    monthKey,
+    date,
+    openingBalance: openingBalanceInput,
+    openingBalanceOverride,
+    incomes,
+    expenses,
+    closingBalance: 0,
+    notes,
+    recordedBy: (
+      body.recordedBy ||
+      req.authUser?.displayName ||
+      'Bendahara RT'
+    )
+      .trim()
+      .slice(0, 60),
+    referenceCode: `LAP-${prefix}-${monthKey.replace('-', '')}-${String(
+      (state.divisionReports?.length || 0) + 1
+    ).padStart(2, '0')}`,
+    updatedAt: now,
+  };
+
+  const recalculated = recalculateReportsAndSyncTreasury(
+    [newReport, ...(state.divisionReports || [])],
+    state.treasury,
+    state.divisions
+  );
+  state.divisionReports = recalculated.reports;
+  state.treasury = recalculated.treasury;
+
+  const savedReport =
+    recalculated.reports.find((r) => r.id === newReport.id) || newReport;
+  const totalIn = savedReport.incomes.reduce((s, x) => s + x.amount, 0);
+  const totalOut = savedReport.expenses.reduce((s, x) => s + x.amount, 0);
+  const fmt = (n: number) => `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(n))}`;
+
+  const notification: NotificationItem = {
+    id: `notif-${Date.now()}`,
+    type: 'treasury_new',
+    title: `Laporan Kas ${division?.shortName || divisionId}`,
+    message: `Saldo awal ${fmt(savedReport.openingBalance)} · Masuk +${fmt(totalIn)} · Keluar -${fmt(totalOut)} · Saldo akhir ${fmt(savedReport.closingBalance)}`,
+    timestamp: now,
+    read: false,
+  };
+
+  state.notifications = [notification, ...state.notifications].slice(0, 60);
+  saveState(state);
+
+  broadcastEvent({
+    type: 'kas-report:created',
+    payload: {
+      report: savedReport,
+      reports: recalculated.reports,
+      treasury: recalculated.treasury,
+      notification,
+    },
+  });
+
+  await sendFcmPushForNotification(notification, req).catch((err) =>
+    console.error('FCM push failed (kas-report:created):', err)
+  );
+
+  res.status(201).json({
+    report: savedReport,
+    reports: recalculated.reports,
+    treasury: recalculated.treasury,
+    notification,
+  });
+});
+
+app.patch('/api/kas-reports/:id', requirePengurusOrSuperadmin, (req: AuthedRequest, res) => {
+  const { id } = req.params;
+  const currentReports = state.divisionReports || [];
+  const idx = currentReports.findIndex((r) => r.id === id);
+  if (idx === -1) {
+    res.status(404).json({ error: 'Laporan kas divisi tidak ditemukan.' });
+    return;
+  }
+
+  const existing = currentReports[idx];
+  const body = (req.body || {}) as Partial<{
+    divisionId: DivisionId;
+    date: string;
+    openingBalance: number;
+    openingBalanceOverride: boolean;
+    incomes: CashEntryLine[];
+    expenses: CashEntryLine[];
+    notes: string;
+    recordedBy: string;
+  }>;
+
+  const divisionId = body.divisionId ?? existing.divisionId;
+  const date = (body.date ?? existing.date).trim();
+  const monthKey = date.slice(0, 7);
+  if (!isValidDivision(divisionId) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    res.status(400).json({ error: 'Divisi atau tanggal laporan kas tidak valid.' });
+    return;
+  }
+
+  const incomes =
+    body.incomes !== undefined ? sanitizeCashLines(body.incomes, 'in') : existing.incomes;
+  const expenses =
+    body.expenses !== undefined ? sanitizeCashLines(body.expenses, 'out') : existing.expenses;
+  const openingBalanceOverride =
+    typeof body.openingBalanceOverride === 'boolean'
+      ? body.openingBalanceOverride
+      : Boolean(existing.openingBalanceOverride);
+  const openingBalance =
+    typeof body.openingBalance === 'number' && Number.isFinite(body.openingBalance)
+      ? Math.round(body.openingBalance)
+      : existing.openingBalance;
+
+  const updatedDraft: DivisionCashReport = {
+    ...existing,
+    divisionId,
+    date,
+    monthKey,
+    openingBalance,
+    openingBalanceOverride,
+    incomes,
+    expenses,
+    notes:
+      body.notes !== undefined
+        ? body.notes.trim().slice(0, 400)
+        : existing.notes,
+    recordedBy: (
+      body.recordedBy ??
+      existing.recordedBy ??
+      req.authUser?.displayName ??
+      'Bendahara RT'
+    )
+      .trim()
+      .slice(0, 60),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const nextReports = currentReports.map((r) => (r.id === id ? updatedDraft : r));
+  const recalculated = recalculateReportsAndSyncTreasury(
+    nextReports,
+    state.treasury,
+    state.divisions
+  );
+  state.divisionReports = recalculated.reports;
+  state.treasury = recalculated.treasury;
+  saveState(state);
+
+  const savedReport =
+    recalculated.reports.find((r) => r.id === id) || updatedDraft;
+
+  broadcastEvent({
+    type: 'kas-report:updated',
+    payload: {
+      report: savedReport,
+      reports: recalculated.reports,
+      treasury: recalculated.treasury,
+    },
+  });
+
+  res.json({
+    report: savedReport,
+    reports: recalculated.reports,
+    treasury: recalculated.treasury,
+  });
+});
+
+app.delete('/api/kas-reports/:id', requirePengurusOrSuperadmin, (req, res) => {
+  const { id } = req.params;
+  const currentReports = state.divisionReports || [];
+  if (!currentReports.some((r) => r.id === id)) {
+    res.status(404).json({ error: 'Laporan kas divisi tidak ditemukan.' });
+    return;
+  }
+
+  const remainingReports = currentReports.filter((r) => r.id !== id);
+  const recalculated = recalculateReportsAndSyncTreasury(
+    remainingReports,
+    state.treasury,
+    state.divisions
+  );
+  state.divisionReports = recalculated.reports;
+  state.treasury = recalculated.treasury;
+  saveState(state);
+
+  broadcastEvent({
+    type: 'kas-report:deleted',
+    payload: {
+      reportId: id,
+      reports: recalculated.reports,
+      treasury: recalculated.treasury,
+    },
+  });
+
+  res.json({
+    ok: true,
+    reportId: id,
+    reports: recalculated.reports,
+    treasury: recalculated.treasury,
+  });
+});
+
 app.put('/api/divisions/reorder', requirePengurusOrSuperadmin, (req, res) => {
   const body = (req.body || {}) as Partial<{ orderedIds: string[] }>;
   if (!Array.isArray(body.orderedIds) || body.orderedIds.length === 0) {
@@ -3197,6 +3718,7 @@ app.delete('/api/divisions/:id', requirePengurusOrSuperadmin, (req, res) => {
 
   state.divisions = state.divisions.filter((d) => d.id !== id);
   state.treasury = state.treasury.filter((t) => t.divisionId !== id);
+  state.divisionReports = (state.divisionReports || []).filter((r) => r.divisionId !== id);
   saveState(state);
 
   broadcastEvent({
@@ -3766,13 +4288,17 @@ app.delete('/api/notifications', requirePengurusOrSuperadmin, (_req, res) => {
 });
 
 const VALID_ALERT_CATEGORIES: UrgentAlertCategory[] = [
-  'bencana',
   'kebakaran',
-  'kematian',
+  'banjir',
+  'gempa',
+  'kejahatan',
 ];
 
 function defaultAlertTitle(category: UrgentAlertCategory, deceasedName?: string): string {
   if (category === 'kebakaran') return 'Siaga Darurat Kebakaran';
+  if (category === 'banjir') return 'Peringatan Darurat Banjir';
+  if (category === 'gempa') return 'Peringatan Darurat Gempa Bumi';
+  if (category === 'kejahatan') return 'Peringatan Waspada Kejahatan';
   if (category === 'bencana') return 'Peringatan Darurat Bencana';
   return deceasedName ? `Berita Duka: ${deceasedName}` : 'Berita Duka Warga';
 }
@@ -3789,7 +4315,7 @@ app.post('/api/alerts', requirePengurusOrSuperadmin, async (req: AuthedRequest, 
   const category = body.category;
   if (!category || !VALID_ALERT_CATEGORIES.includes(category)) {
     res.status(400).json({
-      error: 'Kategori alert harus Bencana, Kebakaran, atau Kematian.',
+      error: 'Kategori alert harus Kebakaran, Banjir, Gempa, atau Kejahatan.',
     });
     return;
   }

@@ -57,6 +57,29 @@ export interface TreasuryTransaction {
   amount: number;
   recordedBy: string;
   referenceCode: string;
+  reportId?: string;
+}
+
+export interface CashEntryLine {
+  id: string;
+  amount: number;
+  description: string;
+}
+
+export interface DivisionCashReport {
+  id: string;
+  divisionId: DivisionId;
+  monthKey: string;
+  date: string;
+  openingBalance: number;
+  openingBalanceOverride?: boolean;
+  incomes: CashEntryLine[];
+  expenses: CashEntryLine[];
+  closingBalance: number;
+  notes: string;
+  recordedBy: string;
+  referenceCode: string;
+  updatedAt: string;
 }
 
 export interface ProposalHistoryEntry {
@@ -152,7 +175,13 @@ export interface NotificationItem {
   read: boolean;
 }
 
-export type UrgentAlertCategory = 'bencana' | 'kebakaran' | 'kematian';
+export type UrgentAlertCategory =
+  | 'kebakaran'
+  | 'banjir'
+  | 'gempa'
+  | 'kejahatan'
+  | 'bencana'
+  | 'kematian';
 
 export interface UrgentAlertItem {
   id: string;
@@ -185,6 +214,7 @@ export interface RtSnapshotState {
   divisions: DivisionInfo[];
   activities: ActivityItem[];
   treasury: TreasuryTransaction[];
+  divisionReports?: DivisionCashReport[];
   proposals: ProposalItem[];
   agenda: AgendaItem[];
   news: NewsItem[];
@@ -235,6 +265,31 @@ export type RtRealtimeEvent =
     }
   | { type: 'treasury:updated'; payload: { transaction: TreasuryTransaction } }
   | { type: 'treasury:deleted'; payload: { transactionId: string } }
+  | {
+      type: 'kas-report:created';
+      payload: {
+        report: DivisionCashReport;
+        reports: DivisionCashReport[];
+        treasury: TreasuryTransaction[];
+        notification: NotificationItem;
+      };
+    }
+  | {
+      type: 'kas-report:updated';
+      payload: {
+        report: DivisionCashReport;
+        reports: DivisionCashReport[];
+        treasury: TreasuryTransaction[];
+      };
+    }
+  | {
+      type: 'kas-report:deleted';
+      payload: {
+        reportId: string;
+        reports: DivisionCashReport[];
+        treasury: TreasuryTransaction[];
+      };
+    }
   | {
       type: 'division:created';
       payload: { division: DivisionInfo };

@@ -51,14 +51,34 @@ export function PengurusPortalPage({
   const pengurusTools = availableTools.filter((t) => !t.superadminOnly);
   const superadminTools = availableTools.filter((t) => t.superadminOnly);
 
-  const totalKasBalance = useMemo(
-    () =>
-      state.treasury.reduce(
+  const totalKasBalance = useMemo(() => {
+    const reports = state.divisionReports || [];
+    if (reports.length === 0) {
+      return state.treasury.reduce(
         (acc, t) => acc + (t.type === 'pemasukan' ? t.amount : -t.amount),
         0
-      ),
-    [state.treasury]
-  );
+      );
+    }
+    const sortedChrono = [...reports].sort((a, b) => {
+      const mCmp = a.monthKey.localeCompare(b.monthKey);
+      if (mCmp !== 0) return mCmp;
+      const dCmp = a.date.localeCompare(b.date);
+      if (dCmp !== 0) return dCmp;
+      return a.updatedAt.localeCompare(b.updatedAt);
+    });
+    const latestClosingByDiv = new Map<string, number>();
+    for (const rep of sortedChrono) {
+      latestClosingByDiv.set(rep.divisionId, rep.closingBalance);
+    }
+    let total = 0;
+    for (const val of latestClosingByDiv.values()) {
+      total += val;
+    }
+    const standaloneSum = state.treasury
+      .filter((t) => !t.reportId)
+      .reduce((acc, t) => acc + (t.type === 'pemasukan' ? t.amount : -t.amount), 0);
+    return total + standaloneSum;
+  }, [state.divisionReports, state.treasury]);
 
   const activeToolMeta =
     availableTools.find((t) => t.id === activeTool) || availableTools[0];
@@ -266,6 +286,7 @@ export function PengurusPortalPage({
               officialsSortMode={state.officialsSortMode || 'auto'}
               divisions={state.divisions}
               treasury={state.treasury}
+              divisionReports={state.divisionReports || []}
               agenda={state.agenda}
               news={state.news}
               notulen={state.notulen}

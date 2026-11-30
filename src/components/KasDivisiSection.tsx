@@ -19,6 +19,7 @@ import {
   getMonthKey,
 } from '../lib/format';
 import type {
+  DivisionCashReport,
   DivisionId,
   DivisionInfo,
   TreasuryTransaction,
@@ -29,6 +30,7 @@ import { DivisionCashInfographic } from './CivicInfographics';
 interface KasDivisiSectionProps {
   divisions: DivisionInfo[];
   treasury: TreasuryTransaction[];
+  divisionReports?: DivisionCashReport[];
   role: UserRole;
 }
 
@@ -37,6 +39,7 @@ const DEFAULT_MONTH = '2026-11';
 export function KasDivisiSection({
   divisions,
   treasury,
+  divisionReports = [],
   role,
 }: KasDivisiSectionProps) {
   const [selectedMonth, setSelectedMonth] = useState<string>(DEFAULT_MONTH);
@@ -73,33 +76,73 @@ export function KasDivisiSection({
       const m = getMonthKey(t.date);
       if (m) set.add(m);
     });
+    divisionReports.forEach((r) => {
+      if (r.monthKey) set.add(r.monthKey);
+    });
     return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [treasury]);
+  }, [treasury, divisionReports]);
 
   const monthTransactions = useMemo(() => {
     return treasury.filter((t) => getMonthKey(t.date) === selectedMonth);
   }, [treasury, selectedMonth]);
 
+  const monthReports = useMemo(() => {
+    return divisionReports.filter((r) => r.monthKey === selectedMonth);
+  }, [divisionReports, selectedMonth]);
+
+  const filteredReports = useMemo(() => {
+    return monthReports.filter(
+      (r) => activeDivision === 'all' || r.divisionId === activeDivision
+    );
+  }, [monthReports, activeDivision]);
+
   const divisionMonthlySummaries = useMemo(() => {
     return divisions.map((div) => {
       const items = monthTransactions.filter((t) => t.divisionId === div.id);
-      const hasReported = items.length > 0;
-      const income = items
-        .filter((t) => t.type === 'pemasukan')
-        .reduce((sum, t) => sum + t.amount, 0);
-      const expense = items
-        .filter((t) => t.type === 'pengeluaran')
-        .reduce((sum, t) => sum + t.amount, 0);
+      const reps = monthReports.filter((r) => r.divisionId === div.id);
+      const hasReported = items.length > 0 || reps.length > 0;
+      const income =
+        reps.length > 0
+          ? reps.reduce(
+              (sum, r) => sum + r.incomes.reduce((s, l) => s + l.amount, 0),
+              0
+            )
+          : items
+              .filter((t) => t.type === 'pemasukan')
+              .reduce((sum, t) => sum + t.amount, 0);
+      const expense =
+        reps.length > 0
+          ? reps.reduce(
+              (sum, r) => sum + r.expenses.reduce((s, l) => s + l.amount, 0),
+              0
+            )
+          : items
+              .filter((t) => t.type === 'pengeluaran')
+              .reduce((sum, t) => sum + t.amount, 0);
+
+      // Chronologically first opening & last closing if multiple reports in the same month
+      const sortedReps = [...reps].sort((a, b) => {
+        const dCmp = a.date.localeCompare(b.date);
+        if (dCmp !== 0) return dCmp;
+        return a.updatedAt.localeCompare(b.updatedAt);
+      });
+      const openingBalance = sortedReps.length > 0 ? sortedReps[0].openingBalance : 0;
+      const balance =
+        sortedReps.length > 0
+          ? sortedReps[sortedReps.length - 1].closingBalance
+          : income - expense;
+
       return {
         ...div,
         hasReported,
+        openingBalance,
         income,
         expense,
-        balance: income - expense,
+        balance,
         txCount: items.length,
       };
     });
-  }, [divisions, monthTransactions]);
+  }, [divisions, monthTransactions, monthReports]);
 
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -254,6 +297,9 @@ export function KasDivisiSection({
               <div className="mt-4 pt-3 border-t border-slate-100">
                 {div.hasReported ? (
                   <>
+                    <div className="text-[10px] text-slate-400 font-mono tabular-nums">
+                      Saldo awal: {formatRupiah(div.openingBalance)}
+                    </div>
                     <div className="font-mono text-lg font-semibold text-slate-900 tabular-nums">
                       {formatRupiah(div.balance)}
                     </div>
@@ -282,8 +328,132 @@ export function KasDivisiSection({
       <DivisionCashInfographic
         divisions={divisions}
         treasury={treasury}
+        divisionReports={divisionReports}
         monthKey={selectedMonth}
       />
+
+      {/* Structured Laporan Kas Divisi Cards */}
+      {filteredReports.length > 0 && (
+        <section aria-label="Laporan Kas Divisi Bulanan" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <div>
+              <h2 className="font-display text-base sm:text-lg font-bold text-slate-900">
+                Laporan Kas Divisi · {formatMonthId(selectedMonth)}
+              </h2>
+              <p className="text-xs text-slate-500">
+                Rincian saldo awal, pemasukan, pengeluaran, saldo akhir, dan catatan resmi per divisi.
+              </p>
+            </div>
+            <span className="font-mono text-xs text-slate-500 tabular-nums">
+              {filteredReports.length} laporan
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredReports.map((rep) => {
+              const sumIn = rep.incomes.reduce((s, l) => s + l.amount, 0);
+              const sumOut = rep.expenses.reduce((s, l) => s + l.amount, 0);
+
+              return (
+                <article
+                  key={rep.id}
+                  className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 flex flex-col justify-between"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                      <div>
+                        <h3 className="font-display text-base font-bold text-slate-900">
+                          {getDivisionName(rep.divisionId, divisions)}
+                        </h3>
+                        <div className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
+                          Tanggal: {formatDateId(rep.date)} · {rep.referenceCode}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-[11px] text-slate-500">Saldo akhir</div>
+                        <div className="font-mono text-base font-bold text-emerald-900 tabular-nums">
+                          {formatRupiah(rep.closingBalance)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                      <span className="text-slate-600 font-medium">Saldo awal</span>
+                      <span className="font-mono font-bold text-slate-900 tabular-nums">
+                        {formatRupiah(rep.openingBalance)}
+                      </span>
+                    </div>
+
+                    {/* Pemasukan */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-semibold text-emerald-900">
+                        <span>Pemasukan</span>
+                        <span className="font-mono tabular-nums">+{formatRupiah(sumIn)}</span>
+                      </div>
+                      {rep.incomes.length === 0 ? (
+                        <div className="text-xs text-slate-400">Tidak ada pemasukan.</div>
+                      ) : (
+                        <ul className="divide-y divide-slate-100 border border-slate-100 rounded-lg">
+                          {rep.incomes.map((line) => (
+                            <li
+                              key={line.id}
+                              className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <span className="text-slate-700">{line.description}</span>
+                              <span className="font-mono font-medium text-emerald-800 tabular-nums shrink-0">
+                                +{formatRupiah(line.amount)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    {/* Pengeluaran */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
+                        <span>Pengeluaran</span>
+                        <span className="font-mono tabular-nums">-{formatRupiah(sumOut)}</span>
+                      </div>
+                      {rep.expenses.length === 0 ? (
+                        <div className="text-xs text-slate-400">Tidak ada pengeluaran.</div>
+                      ) : (
+                        <ul className="divide-y divide-slate-100 border border-slate-100 rounded-lg">
+                          {rep.expenses.map((line) => (
+                            <li
+                              key={line.id}
+                              className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <span className="text-slate-700">{line.description}</span>
+                              <span className="font-mono font-medium text-slate-800 tabular-nums shrink-0">
+                                -{formatRupiah(line.amount)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 space-y-1.5">
+                    {rep.notes && (
+                      <div className="text-xs text-slate-700 bg-slate-50 rounded-lg px-3 py-2">
+                        <span className="font-semibold text-slate-900">Catatan:</span> {rep.notes}
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>Dicatat oleh: {rep.recordedBy}</span>
+                      <span className="font-mono tabular-nums font-semibold text-slate-800">
+                        Saldo akhir: {formatRupiah(rep.closingBalance)}
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Ledger Controls & High-Density Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">

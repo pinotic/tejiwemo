@@ -7,6 +7,7 @@ import {
   Eye,
   MessageCircle,
   PhoneCall,
+  ShieldAlert,
   Wallet,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -170,8 +171,13 @@ export function OverviewSection({
   const monthlyTransactions = state.treasury.filter(
     (t) => getMonthKey(t.date) === CURRENT_MONTH
   );
-  const reportedCount = state.divisions.filter((d) =>
-    monthlyTransactions.some((t) => t.divisionId === d.id)
+  const monthlyReports = (state.divisionReports || []).filter(
+    (r) => r.monthKey === CURRENT_MONTH
+  );
+  const reportedCount = state.divisions.filter(
+    (d) =>
+      monthlyTransactions.some((t) => t.divisionId === d.id) ||
+      monthlyReports.some((r) => r.divisionId === d.id)
   ).length;
 
   return (
@@ -228,33 +234,33 @@ export function OverviewSection({
         </div>
       </section>
 
-      {/* Citizen Hotline Bar */}
+      {/* Satgas Anti Bullying dan Kekerasan Bar */}
       {hotline && (
         <section
-          aria-label="Layanan Hotline Warga"
-          className="bg-white border border-slate-200 rounded-xl p-4 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
+          aria-label="Satgas Anti Bullying dan Kekerasan"
+          className="bg-red-50/70 border border-red-200 rounded-xl p-4 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
         >
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 shrink-0">
-              <PhoneCall className="w-5 h-5" aria-hidden="true" />
+            <div className="p-2.5 rounded-xl bg-red-700 text-white shrink-0">
+              <ShieldAlert className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display text-sm sm:text-base font-bold text-slate-900">
-                Hotline Layanan &amp; Darurat Warga {state.siteSettings.regionCode}
+              <h2 className="font-display text-sm sm:text-base font-bold text-red-950">
+                Satgas Anti Bullying dan Kekerasan · {state.siteSettings.regionCode}
               </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Hubungi pengurus wilayah untuk keperluan darurat, aduan keamanan, atau layanan administrasi warga.
+              <p className="text-xs text-red-900/80 mt-0.5">
+                Layanan cepat pengaduan perundungan, kekerasan, serta kondisi darurat keamanan warga.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <span className="font-mono text-base sm:text-lg font-bold text-slate-900 tabular-nums mr-1">
+            <span className="font-mono text-base sm:text-lg font-bold text-red-800 tabular-nums mr-1">
               {hotline.display}
             </span>
             <a
               href={hotline.telHref}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-800 hover:bg-emerald-900 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Telepon</span>
@@ -263,7 +269,7 @@ export function OverviewSection({
               href={hotline.waHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-800 bg-white hover:bg-red-50 border border-red-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
               <span>WhatsApp</span>
@@ -392,6 +398,7 @@ export function OverviewSection({
       <CivicInfographics
         divisions={state.divisions}
         treasury={state.treasury}
+        divisionReports={state.divisionReports || []}
         proposals={state.proposals}
         agenda={state.agenda}
         monthKey={CURRENT_MONTH}

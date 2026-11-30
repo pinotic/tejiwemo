@@ -31,6 +31,7 @@ const EMPTY_STATE: RtSnapshotState = {
   divisions: [],
   activities: [],
   treasury: [],
+  divisionReports: [],
   proposals: [],
   agenda: [],
   news: [],
@@ -174,6 +175,7 @@ export function useRtRealtime() {
         setState({
           ...data,
           officialsSortMode: data.officialsSortMode || 'auto',
+          divisionReports: Array.isArray(data.divisionReports) ? data.divisionReports : [],
           notulen: Array.isArray(data.notulen) ? data.notulen : [],
           alerts: Array.isArray(data.alerts) ? data.alerts : [],
           notifications: applyLocalReadState(
@@ -202,6 +204,9 @@ export function useRtRealtime() {
             siteSettings: event.payload.siteSettings || EMPTY_STATE.siteSettings,
             hero: event.payload.hero || EMPTY_STATE.hero,
             officialsSortMode: event.payload.officialsSortMode || 'auto',
+            divisionReports: Array.isArray(event.payload.divisionReports)
+              ? event.payload.divisionReports
+              : [],
             news: Array.isArray(event.payload.news) ? event.payload.news : [],
             notulen: Array.isArray(event.payload.notulen) ? event.payload.notulen : [],
             alerts: Array.isArray(event.payload.alerts) ? event.payload.alerts : [],
@@ -297,6 +302,29 @@ export function useRtRealtime() {
             treasury: prev.treasury.filter((t) => t.id !== event.payload.transactionId),
           }));
           break;
+        case 'kas-report:created':
+          setState((prev) => ({
+            ...prev,
+            divisionReports: event.payload.reports,
+            treasury: event.payload.treasury,
+            notifications: mergeById(prev.notifications, event.payload.notification, true),
+          }));
+          pushToast(event.payload.notification);
+          break;
+        case 'kas-report:updated':
+          setState((prev) => ({
+            ...prev,
+            divisionReports: event.payload.reports,
+            treasury: event.payload.treasury,
+          }));
+          break;
+        case 'kas-report:deleted':
+          setState((prev) => ({
+            ...prev,
+            divisionReports: event.payload.reports,
+            treasury: event.payload.treasury,
+          }));
+          break;
         case 'division:created':
           setState((prev) => ({
             ...prev,
@@ -314,6 +342,9 @@ export function useRtRealtime() {
             ...prev,
             divisions: prev.divisions.filter((d) => d.id !== event.payload.divisionId),
             treasury: prev.treasury.filter((t) => t.divisionId !== event.payload.divisionId),
+            divisionReports: (prev.divisionReports || []).filter(
+              (r) => r.divisionId !== event.payload.divisionId
+            ),
           }));
           break;
         case 'divisions:reordered':
@@ -473,6 +504,9 @@ export function useRtRealtime() {
               siteSettings: nextRow.data.siteSettings || EMPTY_STATE.siteSettings,
               hero: nextRow.data.hero || EMPTY_STATE.hero,
               officialsSortMode: nextRow.data.officialsSortMode || 'auto',
+              divisionReports: Array.isArray(nextRow.data.divisionReports)
+                ? nextRow.data.divisionReports
+                : [],
               news: Array.isArray(nextRow.data.news) ? nextRow.data.news : [],
               notulen: Array.isArray(nextRow.data.notulen) ? nextRow.data.notulen : [],
               alerts: Array.isArray(nextRow.data.alerts) ? nextRow.data.alerts : [],
