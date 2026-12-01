@@ -16,9 +16,13 @@ create table if not exists public.rt_auth_users (
   display_name text not null,
   position text not null,
   active boolean not null default true,
+  permissions jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz
 );
+
+alter table public.rt_auth_users
+  add column if not exists permissions jsonb;
 
 -- 2b. Tabel token perangkat untuk Firebase Cloud Messaging (FCM Web & Android)
 create table if not exists public.fcm_tokens (

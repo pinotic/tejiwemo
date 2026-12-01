@@ -225,10 +225,24 @@ export interface RtSnapshotState {
 
 export type AuthRole = 'pengurus' | 'superadmin';
 
+export type PengurusPermission =
+  | 'input_kas'
+  | 'alert_prioritas'
+  | 'kelola_divisi'
+  | 'kelola_notulen'
+  | 'tambah_agenda'
+  | 'surat_undangan'
+  | 'buat_berita'
+  | 'kelola_usulan'
+  | 'kelola_notifikasi'
+  | 'edit_hero'
+  | 'edit_pengurus';
+
 export interface AuthUser {
   id: string;
   username: string;
   role: AuthRole;
+  permissions?: PengurusPermission[];
   displayName: string;
   position: string;
   active: boolean;

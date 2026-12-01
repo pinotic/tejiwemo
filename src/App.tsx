@@ -17,7 +17,6 @@ import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { useRtRealtime } from './hooks/useRtRealtime';
 import { fetchCurrentUser, logoutSession, authFetch } from './lib/auth';
 import { syncExistingWebPushSubscription } from './lib/fcm';
-import { buildPhoneLinks } from './lib/format';
 import type { AuthUser, NotificationItem } from './types';
 
 type PortalRoute = 'warga' | 'pengurus' | 'superadmin';
@@ -225,8 +224,6 @@ export default function App() {
     }
   }, []);
 
-  const footerHotline = buildPhoneLinks(state.siteSettings.hotlineNumber);
-
   // Dedicated Separated Portal: Laman Pengurus & Superadmin (/pengurus or /superadmin)
   if (portalRoute === 'pengurus' || portalRoute === 'superadmin') {
     return (
@@ -421,7 +418,7 @@ export default function App() {
       </main>
 
       <footer className="bg-white border-t border-slate-200 mt-12 pb-24 md:pb-0">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-500">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center gap-2.5">
             <img
               src="/assets/aistudio/500309821_1300971965363211_2221899409798109426_n__1__55125c15.png"
@@ -433,60 +430,17 @@ export default function App() {
                 {state.siteSettings.webTitle} · {state.siteSettings.regionIdentity}
               </span>{' '}
               · {state.siteSettings.locationName}
-              {footerHotline && (
-                <>
-                  {' '}
-                  ·{' '}
-                  <a
-                    href={footerHotline.telHref}
-                    className="inline-flex items-center gap-1 font-semibold text-red-700 hover:text-red-800 hover:underline font-mono tabular-nums"
-                  >
-                    <span>Satgas Anti Bullying dan Kekerasan: {footerHotline.display}</span>
-                  </a>
-                </>
-              )}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setActiveTab('kas')}
-              className="hover:text-slate-900 transition-colors"
-            >
-              Transparansi Kas
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('notulen')}
-              className="hover:text-slate-900 transition-colors"
-            >
-              Notulen Rapat
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('usulan')}
-              className="hover:text-slate-900 transition-colors"
-            >
-              Progress Usulan
-            </button>
-            <button
-              type="button"
-              onClick={() => setNotificationsOpen(true)}
-              className="hover:text-slate-900 transition-colors"
-            >
-              Pusat Notifikasi
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                navigatePortal(
-                  authUser?.role === 'superadmin' ? 'superadmin' : 'pengurus'
-                )
-              }
-              className="font-medium text-emerald-800 hover:text-emerald-950 transition-colors"
-            >
-              Laman Pengurus
-            </button>
+          <div className="inline-flex items-center gap-2 text-[11px] text-slate-400 shrink-0">
+            <span>© {new Date().getFullYear()}</span>
+            <span aria-hidden="true">·</span>
+            <span>Rights by</span>
+            <img
+              src="/assets/aistudio/Tejiwemo_black_e3801211.png"
+              alt="Tejiwemo"
+              className="h-3.5 w-auto object-contain opacity-85"
+            />
           </div>
         </div>
       </footer>

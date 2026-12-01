@@ -13,6 +13,7 @@ import {
   Globe,
   Image as ImageIcon,
   KeyRound,
+  Mail,
   Newspaper,
   Pencil,
   Plus,
@@ -35,6 +36,7 @@ import {
   PROPOSAL_STEPS,
 } from '../lib/format';
 import { compressImageFile } from '../lib/imageUpload';
+import { userHasPermission } from '../lib/permissions';
 import type {
   AgendaItem,
   AuthUser,
@@ -57,6 +59,7 @@ import type {
 } from '../types';
 import { PengurusAlertPanel } from './PengurusAlertPanel';
 import { PengurusNotulenPanel } from './PengurusNotulenPanel';
+import { PengurusSuratUndanganPanel } from './PengurusSuratUndanganPanel';
 import { SuperadminSiteSettingsPanel } from './SuperadminSiteSettingsPanel';
 import { SuperadminUsersPanel } from './SuperadminUsersPanel';
 
@@ -66,6 +69,7 @@ export type DashboardTool =
   | 'kelola_divisi'
   | 'kelola_notulen'
   | 'tambah_agenda'
+  | 'surat_undangan'
   | 'buat_berita'
   | 'kelola_usulan'
   | 'kelola_notifikasi'
@@ -1182,7 +1186,7 @@ export function PengurusDashboardPanel({
       className="bg-white border border-slate-200 rounded-xl overflow-hidden"
     >
       {/* Tool 1: Laporan Kas Divisi */}
-      {activeTool === 'input_kas' && (
+      {activeTool === 'input_kas' && userHasPermission(authUser, 'input_kas') && (
         <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form onSubmit={handleSubmitKasReport} className="lg:col-span-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -1670,7 +1674,7 @@ export function PengurusDashboardPanel({
       )}
 
       {/* Tool 2: Tambah / Edit / Hapus Divisi Kas */}
-      {activeTool === 'kelola_divisi' && (
+      {activeTool === 'kelola_divisi' && userHasPermission(authUser, 'kelola_divisi') && (
         <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
           <form onSubmit={handleSubmitDivision} className="lg:col-span-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -1895,7 +1899,7 @@ export function PengurusDashboardPanel({
       )}
 
       {/* Tool 3: Tambah, Edit & Kelola Agenda + Daftar Hadir */}
-      {activeTool === 'tambah_agenda' && (
+      {activeTool === 'tambah_agenda' && userHasPermission(authUser, 'tambah_agenda') && (
         <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
           <form onSubmit={handleSubmitAgenda} className="lg:col-span-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -2202,7 +2206,7 @@ export function PengurusDashboardPanel({
       )}
 
       {/* Tool 4: Buat, Edit & Hapus Berita */}
-      {activeTool === 'buat_berita' && (
+      {activeTool === 'buat_berita' && userHasPermission(authUser, 'buat_berita') && (
         <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
           <form onSubmit={handleSubmitNews} className="lg:col-span-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -2415,7 +2419,7 @@ export function PengurusDashboardPanel({
       )}
 
       {/* Tool 5: Kelola Usulan Warga (Tambah, Edit, Update Status, Hapus) */}
-      {activeTool === 'kelola_usulan' && (
+      {activeTool === 'kelola_usulan' && userHasPermission(authUser, 'kelola_usulan') && (
         <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
           <form onSubmit={handleSubmitProposal} className="lg:col-span-5 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
@@ -2725,7 +2729,7 @@ export function PengurusDashboardPanel({
       )}
 
       {/* Tool 6: Edit Hero */}
-      {activeTool === 'edit_hero' && (
+      {activeTool === 'edit_hero' && userHasPermission(authUser, 'edit_hero') && (
         <form onSubmit={handleSaveHero} className="p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div className="text-sm font-semibold text-slate-900">
@@ -2954,7 +2958,7 @@ export function PengurusDashboardPanel({
       )}
 
       {/* Tool 7: Edit Jajaran Pengurus */}
-      {activeTool === 'edit_pengurus' && (
+      {activeTool === 'edit_pengurus' && userHasPermission(authUser, 'edit_pengurus') && (
         <div className="p-5 sm:p-6 space-y-6">
           {pengurusFeedback && (
             <div
@@ -3525,7 +3529,7 @@ export function PengurusDashboardPanel({
       )}
 
       {/* Tool 10: Notulen Rapat Per Divisi */}
-      {activeTool === 'kelola_notulen' && (
+      {activeTool === 'kelola_notulen' && userHasPermission(authUser, 'kelola_notulen') && (
         <PengurusNotulenPanel
           authUser={authUser}
           siteSettings={siteSettings}
@@ -3535,7 +3539,7 @@ export function PengurusDashboardPanel({
       )}
 
       {/* Tool 11: Alert Prioritas Darurat (Bencana, Kebakaran, Kematian) */}
-      {activeTool === 'alert_prioritas' && (
+      {activeTool === 'alert_prioritas' && userHasPermission(authUser, 'alert_prioritas') && (
         <PengurusAlertPanel
           authUser={authUser}
           siteSettings={siteSettings}
@@ -3543,8 +3547,17 @@ export function PengurusDashboardPanel({
         />
       )}
 
+      {/* Tool 13: Generator Surat Undangan RT (PDF) */}
+      {activeTool === 'surat_undangan' && userHasPermission(authUser, 'surat_undangan') && (
+        <PengurusSuratUndanganPanel
+          siteSettings={siteSettings}
+          officials={officials}
+          agenda={agenda}
+        />
+      )}
+
       {/* Tool 12: Kelola & Hapus Notifikasi Warga */}
-      {activeTool === 'kelola_notifikasi' && (
+      {activeTool === 'kelola_notifikasi' && userHasPermission(authUser, 'kelola_notifikasi') && (
         <div className="p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -3696,6 +3709,12 @@ export const PENGURUS_TOOL_ITEMS: Array<{
     label: 'Agenda & Hadir',
     description: 'Kelola jadwal & daftar hadir warga',
     icon: CalendarPlus,
+  },
+  {
+    id: 'surat_undangan',
+    label: 'Surat Undangan',
+    description: 'Buat & unduh surat undangan resmi RT format PDF (Warga, Bapak-Bapak, Ibu-Ibu)',
+    icon: Mail,
   },
   {
     id: 'buat_berita',

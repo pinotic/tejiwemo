@@ -24,6 +24,7 @@ import type {
   NewsItem,
   NotificationItem,
   OfficialsSortMode,
+  PengurusPermission,
   ProposalItem,
   ProposalStatus,
   ProposalUrgency,
@@ -35,6 +36,11 @@ import type {
   UrgentAlertCategory,
   UrgentAlertItem,
 } from './src/types.ts';
+import {
+  ALL_PENGURUS_PERMISSIONS,
+  normalizePermissions,
+  userHasPermission,
+} from './src/lib/permissions.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1811,6 +1817,7 @@ interface SupabaseAuthUserRow {
   display_name: string;
   position: string;
   active: boolean;
+  permissions?: PengurusPermission[] | null;
   created_at: string;
   updated_at?: string | null;
 }
@@ -1860,18 +1867,39 @@ async function syncFromSupabase(): Promise<void> {
     throw new Error(`Supabase rt_auth_users read error: ${userErr.message}`);
   }
 
+  let fallbackPermMap: Record<string, PengurusPermission[]> = {};
+  const hasNativePermCol =
+    Array.isArray(userRows) &&
+    userRows.some((r) => Object.prototype.hasOwnProperty.call(r, 'permissions'));
+
+  if (!hasNativePermCol) {
+    const { data: permRow } = await supabaseAdmin
+      .from('rt_app_state')
+      .select('data')
+      .eq('id', 'auth_permissions')
+      .maybeSingle();
+    if (permRow?.data && typeof permRow.data === 'object') {
+      fallbackPermMap = permRow.data as Record<string, PengurusPermission[]>;
+    }
+  }
+
   if (userRows && userRows.length > 0) {
-    authStore.users = (userRows as SupabaseAuthUserRow[]).map((r) => ({
-      id: r.id,
-      username: r.username,
-      passwordHash: r.password_hash,
-      role: r.role,
-      displayName: r.display_name,
-      position: r.position,
-      active: r.active,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at || undefined,
-    }));
+    authStore.users = (userRows as SupabaseAuthUserRow[]).map((r) => {
+      const rawPerms = hasNativePermCol ? r.permissions : fallbackPermMap[r.id];
+      const normalizedPerms = normalizePermissions(rawPerms);
+      return {
+        id: r.id,
+        username: r.username,
+        passwordHash: r.password_hash,
+        role: r.role,
+        permissions: r.role === 'superadmin' ? undefined : normalizedPerms,
+        displayName: r.display_name,
+        position: r.position,
+        active: r.active,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at || undefined,
+      };
+    });
   } else {
     const seedAuth = createSeedAuthStore();
     authStore.users = seedAuth.users;
@@ -1884,7 +1912,7 @@ async function syncFromSupabase(): Promise<void> {
 
 async function persistAuthUsersToSupabase(users: StoredAuthUser[]): Promise<void> {
   if (!supabaseAdmin) return;
-  const rows: SupabaseAuthUserRow[] = users.map((u) => ({
+  const rowsWithPerms: SupabaseAuthUserRow[] = users.map((u) => ({
     id: u.id,
     username: u.username,
     password_hash: u.passwordHash,
@@ -1892,16 +1920,54 @@ async function persistAuthUsersToSupabase(users: StoredAuthUser[]): Promise<void
     display_name: u.displayName,
     position: u.position,
     active: u.active,
+    permissions:
+      u.role === 'superadmin'
+        ? null
+        : Array.isArray(u.permissions)
+          ? u.permissions
+          : null,
     created_at: u.createdAt,
     updated_at: u.updatedAt || null,
   }));
 
-  if (rows.length > 0) {
+  let usedFallbackPermStorage = false;
+  if (rowsWithPerms.length > 0) {
     const { error: upsertErr } = await supabaseAdmin
       .from('rt_auth_users')
-      .upsert(rows, { onConflict: 'id' });
+      .upsert(rowsWithPerms, { onConflict: 'id' });
     if (upsertErr) {
-      throw new Error(`Supabase rt_auth_users upsert error: ${upsertErr.message}`);
+      if (/permissions|column|schema cache/i.test(upsertErr.message)) {
+        usedFallbackPermStorage = true;
+        const rowsNoPerms = rowsWithPerms.map(
+          ({ permissions: _ignoredPerm, ...rest }) => rest
+        );
+        const { error: retryErr } = await supabaseAdmin
+          .from('rt_auth_users')
+          .upsert(rowsNoPerms, { onConflict: 'id' });
+        if (retryErr) {
+          throw new Error(`Supabase rt_auth_users upsert error: ${retryErr.message}`);
+        }
+      } else {
+        throw new Error(`Supabase rt_auth_users upsert error: ${upsertErr.message}`);
+      }
+    }
+  }
+
+  if (usedFallbackPermStorage) {
+    const permMap: Record<string, PengurusPermission[]> = {};
+    for (const u of users) {
+      if (u.role === 'pengurus' && Array.isArray(u.permissions)) {
+        permMap[u.id] = u.permissions;
+      }
+    }
+    const { error: permSaveErr } = await supabaseAdmin
+      .from('rt_app_state')
+      .upsert(
+        { id: 'auth_permissions', data: permMap, updated_at: new Date().toISOString() },
+        { onConflict: 'id' }
+      );
+    if (permSaveErr) {
+      throw new Error(`Supabase auth_permissions upsert error: ${permSaveErr.message}`);
     }
   }
 
@@ -1948,8 +2014,15 @@ function getSigningSecret(): string {
 }
 
 function sanitizeUser(u: StoredAuthUser): AuthUser {
-  const { passwordHash: _ignored, ...rest } = u;
-  return rest;
+  const { passwordHash: _ignored, permissions, ...rest } = u;
+  return {
+    ...rest,
+    ...(rest.role === 'superadmin'
+      ? {}
+      : Array.isArray(permissions)
+        ? { permissions: normalizePermissions(permissions) || [] }
+        : { permissions: [...ALL_PENGURUS_PERMISSIONS] }),
+  };
 }
 
 const TOKEN_COOKIE_NAME = 'portal_warga_token';
@@ -2024,22 +2097,32 @@ interface AuthedRequest extends express.Request {
   authUser?: StoredAuthUser;
 }
 
-function requirePengurusOrSuperadmin(
-  req: AuthedRequest,
-  res: express.Response,
-  next: express.NextFunction
-): void {
-  const user = verifyAuthToken(extractToken(req));
-  if (!user) {
-    res.status(401).json({ error: 'Silakan login sebagai Pengurus RT atau Superadmin.' });
-    return;
-  }
-  if (user.role !== 'pengurus' && user.role !== 'superadmin') {
-    res.status(403).json({ error: 'Akses ditolak.' });
-    return;
-  }
-  req.authUser = user;
-  next();
+function requirePengurusPermission(
+  ...allowedPerms: PengurusPermission[]
+): express.RequestHandler {
+  return (req: AuthedRequest, res, next) => {
+    const user = verifyAuthToken(extractToken(req));
+    if (!user) {
+      res.status(401).json({ error: 'Silakan login sebagai Pengurus RT atau Superadmin.' });
+      return;
+    }
+    if (user.role !== 'pengurus' && user.role !== 'superadmin') {
+      res.status(403).json({ error: 'Akses ditolak.' });
+      return;
+    }
+    if (
+      user.role === 'pengurus' &&
+      allowedPerms.length > 0 &&
+      !allowedPerms.some((perm) => userHasPermission(user, perm))
+    ) {
+      res.status(403).json({
+        error: 'Akun pengurus Anda tidak memiliki hak akses role untuk fitur ini.',
+      });
+      return;
+    }
+    req.authUser = user;
+    next();
+  };
 }
 
 function requireSuperadmin(
@@ -2471,12 +2554,14 @@ app.post('/api/admin/users', requireSuperadmin, (req, res) => {
     position: string;
     active: boolean;
     role: AuthRole;
+    permissions: PengurusPermission[];
   }>;
 
   const username = (body.username || '').trim().toLowerCase();
   const password = body.password || '';
   const displayName = (body.displayName || '').trim();
   const position = (body.position || '').trim();
+  const targetRole: AuthRole = body.role === 'superadmin' ? 'superadmin' : 'pengurus';
 
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
     res.status(400).json({
@@ -2497,11 +2582,26 @@ app.post('/api/admin/users', requireSuperadmin, (req, res) => {
     return;
   }
 
+  let nextPermissions: PengurusPermission[] | undefined;
+  if (targetRole === 'pengurus') {
+    if (body.permissions !== undefined) {
+      const normalized = normalizePermissions(body.permissions) || [];
+      if (normalized.length === 0) {
+        res.status(400).json({ error: 'Centang minimal 1 role akses untuk akun pengurus.' });
+        return;
+      }
+      nextPermissions = normalized;
+    } else {
+      nextPermissions = [...ALL_PENGURUS_PERMISSIONS];
+    }
+  }
+
   const now = new Date().toISOString();
   const newUser: StoredAuthUser = {
     id: `usr-${Date.now()}`,
     username,
-    role: 'pengurus',
+    role: targetRole,
+    permissions: nextPermissions,
     displayName: displayName.slice(0, 80),
     position: position.slice(0, 60),
     active: body.active !== false,
@@ -2531,6 +2631,8 @@ app.patch('/api/admin/users/:id', requireSuperadmin, (req, res) => {
     displayName: string;
     position: string;
     active: boolean;
+    role: AuthRole;
+    permissions: PengurusPermission[];
   }>;
 
   const nextUsername =
@@ -2558,6 +2660,40 @@ app.patch('/api/admin/users/:id', requireSuperadmin, (req, res) => {
     return;
   }
 
+  let nextRole: AuthRole = existing.role;
+  if (body.role === 'superadmin' || body.role === 'pengurus') {
+    if (existing.id === 'usr-superadmin' && body.role !== 'superadmin') {
+      res.status(400).json({ error: 'Akun Superadmin utama tidak dapat diturunkan rolenya.' });
+      return;
+    }
+    const activeSuperadmins = authStore.users.filter(
+      (u) => u.role === 'superadmin' && u.active
+    );
+    if (
+      existing.role === 'superadmin' &&
+      body.role !== 'superadmin' &&
+      activeSuperadmins.length <= 1
+    ) {
+      res.status(400).json({ error: 'Minimal harus ada 1 akun Superadmin aktif.' });
+      return;
+    }
+    nextRole = body.role;
+  }
+
+  let nextPermissions: PengurusPermission[] | undefined = existing.permissions;
+  if (nextRole === 'superadmin') {
+    nextPermissions = undefined;
+  } else if (body.permissions !== undefined) {
+    const normalized = normalizePermissions(body.permissions) || [];
+    if (normalized.length === 0) {
+      res.status(400).json({ error: 'Centang minimal 1 role akses untuk akun pengurus.' });
+      return;
+    }
+    nextPermissions = normalized;
+  } else if (!Array.isArray(nextPermissions)) {
+    nextPermissions = [...ALL_PENGURUS_PERMISSIONS];
+  }
+
   let nextPasswordHash = existing.passwordHash;
   if (typeof body.password === 'string' && body.password.length > 0) {
     if (body.password.length < 6) {
@@ -2568,7 +2704,7 @@ app.patch('/api/admin/users/:id', requireSuperadmin, (req, res) => {
   }
 
   const nextActive =
-    existing.role === 'superadmin'
+    existing.id === 'usr-superadmin' || nextRole === 'superadmin'
       ? true
       : body.active !== undefined
         ? Boolean(body.active)
@@ -2577,6 +2713,8 @@ app.patch('/api/admin/users/:id', requireSuperadmin, (req, res) => {
   const updated: StoredAuthUser = {
     ...existing,
     username: nextUsername,
+    role: nextRole,
+    permissions: nextPermissions,
     displayName: nextDisplayName.slice(0, 80),
     position: nextPosition.slice(0, 60),
     active: nextActive,
@@ -2597,7 +2735,7 @@ app.delete('/api/admin/users/:id', requireSuperadmin, (req, res) => {
     res.status(404).json({ error: 'Akun tidak ditemukan.' });
     return;
   }
-  if (target.role === 'superadmin') {
+  if (target.id === 'usr-superadmin' || target.role === 'superadmin') {
     res.status(400).json({ error: 'Akun Superadmin utama tidak dapat dihapus.' });
     return;
   }
@@ -2663,7 +2801,7 @@ const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
 app.patch('/api/site-settings', requireSuperadmin, handleUpdateSiteSettings);
 app.put('/api/site-settings', requireSuperadmin, handleUpdateSiteSettings);
 
-app.patch('/api/site-settings/hotline', requirePengurusOrSuperadmin, (req, res) => {
+app.patch('/api/site-settings/hotline', requirePengurusPermission('alert_prioritas'), (req, res) => {
   const body = (req.body || {}) as Partial<{ hotlineNumber: string }>;
   const hotlineNumber = sanitizeHotlineInput(body.hotlineNumber);
   if (!hotlineNumber || hotlineNumber.replace(/\D/g, '').length < 6) {
@@ -2688,7 +2826,7 @@ app.patch('/api/site-settings/hotline', requirePengurusOrSuperadmin, (req, res) 
   res.json({ siteSettings: nextSettings });
 });
 
-app.patch('/api/hero', requirePengurusOrSuperadmin, (req, res) => {
+app.patch('/api/hero', requirePengurusPermission('edit_hero'), (req, res) => {
   const body = req.body as Partial<HeroConfig>;
   const title = (body.title ?? state.hero.title).trim();
   const eyebrow = (body.eyebrow ?? state.hero.eyebrow).trim();
@@ -2734,7 +2872,7 @@ app.patch('/api/hero', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ hero });
 });
 
-app.put('/api/officials/reorder', requirePengurusOrSuperadmin, (req, res) => {
+app.put('/api/officials/reorder', requirePengurusPermission('edit_pengurus'), (req, res) => {
   const body = (req.body || {}) as Partial<{
     sortMode: OfficialsSortMode;
     orderedIds: string[];
@@ -2774,7 +2912,7 @@ app.put('/api/officials/reorder', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ officials: nextOfficials, sortMode: targetMode });
 });
 
-app.post('/api/officials', requirePengurusOrSuperadmin, (req, res) => {
+app.post('/api/officials', requirePengurusPermission('edit_pengurus'), (req, res) => {
   const body = req.body as Partial<RtOfficial>;
   const name = (body.name || '').trim();
   const position = (body.position || '').trim();
@@ -2821,7 +2959,7 @@ app.post('/api/officials', requirePengurusOrSuperadmin, (req, res) => {
   res.status(201).json({ official, officials: state.officials });
 });
 
-app.patch('/api/officials/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.patch('/api/officials/:id', requirePengurusPermission('edit_pengurus'), (req, res) => {
   const { id } = req.params;
   const idx = state.officials.findIndex((o) => o.id === id);
   if (idx === -1) {
@@ -2876,7 +3014,7 @@ app.patch('/api/officials/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ official: updated, officials: state.officials });
 });
 
-app.delete('/api/officials/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.delete('/api/officials/:id', requirePengurusPermission('edit_pengurus'), (req, res) => {
   const { id } = req.params;
   const exists = state.officials.some((o) => o.id === id);
   if (!exists) {
@@ -2986,7 +3124,7 @@ app.post('/api/proposals', async (req, res) => {
   res.status(201).json({ proposal, notification });
 });
 
-app.patch('/api/proposals/:id/status', requirePengurusOrSuperadmin, async (req, res) => {
+app.patch('/api/proposals/:id/status', requirePengurusPermission('kelola_usulan'), async (req, res) => {
   const { id } = req.params;
   const body = req.body as Partial<{
     status: ProposalStatus;
@@ -3056,7 +3194,7 @@ app.patch('/api/proposals/:id/status', requirePengurusOrSuperadmin, async (req, 
   res.json({ proposal: updated, notification });
 });
 
-app.patch('/api/proposals/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.patch('/api/proposals/:id', requirePengurusPermission('kelola_usulan'), (req, res) => {
   const { id } = req.params;
   const idx = state.proposals.findIndex((p) => p.id === id);
   if (idx === -1) {
@@ -3118,7 +3256,7 @@ app.patch('/api/proposals/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ proposal: updated });
 });
 
-app.delete('/api/proposals/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.delete('/api/proposals/:id', requirePengurusPermission('kelola_usulan'), (req, res) => {
   const { id } = req.params;
   const exists = state.proposals.some((p) => p.id === id);
   if (!exists) {
@@ -3160,7 +3298,7 @@ app.post('/api/proposals/:id/support', (req, res) => {
   res.json({ proposal: updated });
 });
 
-app.post('/api/treasury', requirePengurusOrSuperadmin, async (req, res) => {
+app.post('/api/treasury', requirePengurusPermission('input_kas'), async (req, res) => {
   const body = req.body as Partial<{
     divisionId: DivisionId;
     date: string;
@@ -3225,7 +3363,7 @@ app.post('/api/treasury', requirePengurusOrSuperadmin, async (req, res) => {
   res.status(201).json({ transaction, notification });
 });
 
-app.patch('/api/treasury/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.patch('/api/treasury/:id', requirePengurusPermission('input_kas'), (req, res) => {
   const { id } = req.params;
   const idx = state.treasury.findIndex((t) => t.id === id);
   if (idx === -1) {
@@ -3278,7 +3416,7 @@ app.patch('/api/treasury/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ transaction: updated });
 });
 
-app.delete('/api/treasury/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.delete('/api/treasury/:id', requirePengurusPermission('input_kas'), (req, res) => {
   const { id } = req.params;
   const exists = state.treasury.some((t) => t.id === id);
   if (!exists) {
@@ -3321,7 +3459,7 @@ function sanitizeCashLines(raw: unknown, prefix: string): CashEntryLine[] {
   return lines;
 }
 
-app.post('/api/kas-reports', requirePengurusOrSuperadmin, async (req: AuthedRequest, res) => {
+app.post('/api/kas-reports', requirePengurusPermission('input_kas'), async (req: AuthedRequest, res) => {
   const body = (req.body || {}) as Partial<{
     divisionId: DivisionId;
     date: string;
@@ -3437,7 +3575,7 @@ app.post('/api/kas-reports', requirePengurusOrSuperadmin, async (req: AuthedRequ
   });
 });
 
-app.patch('/api/kas-reports/:id', requirePengurusOrSuperadmin, (req: AuthedRequest, res) => {
+app.patch('/api/kas-reports/:id', requirePengurusPermission('input_kas'), (req: AuthedRequest, res) => {
   const { id } = req.params;
   const currentReports = state.divisionReports || [];
   const idx = currentReports.findIndex((r) => r.id === id);
@@ -3532,7 +3670,7 @@ app.patch('/api/kas-reports/:id', requirePengurusOrSuperadmin, (req: AuthedReque
   });
 });
 
-app.delete('/api/kas-reports/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.delete('/api/kas-reports/:id', requirePengurusPermission('input_kas'), (req, res) => {
   const { id } = req.params;
   const currentReports = state.divisionReports || [];
   if (!currentReports.some((r) => r.id === id)) {
@@ -3567,7 +3705,7 @@ app.delete('/api/kas-reports/:id', requirePengurusOrSuperadmin, (req, res) => {
   });
 });
 
-app.put('/api/divisions/reorder', requirePengurusOrSuperadmin, (req, res) => {
+app.put('/api/divisions/reorder', requirePengurusPermission('kelola_divisi'), (req, res) => {
   const body = (req.body || {}) as Partial<{ orderedIds: string[] }>;
   if (!Array.isArray(body.orderedIds) || body.orderedIds.length === 0) {
     res.status(400).json({ error: 'Daftar urutan divisi tidak valid.' });
@@ -3598,7 +3736,7 @@ app.put('/api/divisions/reorder', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ divisions: reordered });
 });
 
-app.post('/api/divisions', requirePengurusOrSuperadmin, (req, res) => {
+app.post('/api/divisions', requirePengurusPermission('kelola_divisi'), (req, res) => {
   const body = req.body as Partial<{
     name: string;
     shortName: string;
@@ -3650,7 +3788,7 @@ app.post('/api/divisions', requirePengurusOrSuperadmin, (req, res) => {
   res.status(201).json({ division });
 });
 
-app.patch('/api/divisions/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.patch('/api/divisions/:id', requirePengurusPermission('kelola_divisi', 'edit_pengurus'), (req, res) => {
   const { id } = req.params;
   const idx = state.divisions.findIndex((d) => d.id === id);
   if (idx === -1) {
@@ -3703,7 +3841,7 @@ app.patch('/api/divisions/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ division: updated });
 });
 
-app.delete('/api/divisions/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.delete('/api/divisions/:id', requirePengurusPermission('kelola_divisi'), (req, res) => {
   const { id } = req.params;
   const target = state.divisions.find((d) => d.id === id);
   if (!target) {
@@ -3729,7 +3867,7 @@ app.delete('/api/divisions/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ ok: true, divisionId: id });
 });
 
-app.post('/api/activities', requirePengurusOrSuperadmin, (req, res) => {
+app.post('/api/activities', requirePengurusPermission('tambah_agenda'), (req, res) => {
   const body = req.body as Partial<{
     title: string;
     category: string;
@@ -3780,7 +3918,7 @@ app.post('/api/activities', requirePengurusOrSuperadmin, (req, res) => {
   res.status(201).json({ activity });
 });
 
-app.post('/api/agenda', requirePengurusOrSuperadmin, async (req, res) => {
+app.post('/api/agenda', requirePengurusPermission('tambah_agenda'), async (req, res) => {
   const body = req.body as Partial<{
     title: string;
     date: string;
@@ -3905,7 +4043,7 @@ app.post('/api/agenda/:id/rsvp', (req, res) => {
   res.json({ agenda: updated, attendee });
 });
 
-app.patch('/api/agenda/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.patch('/api/agenda/:id', requirePengurusPermission('tambah_agenda'), (req, res) => {
   const { id } = req.params;
   const idx = state.agenda.findIndex((a) => a.id === id);
   if (idx === -1) {
@@ -3960,7 +4098,7 @@ app.patch('/api/agenda/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ agenda: updated });
 });
 
-app.delete('/api/agenda/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.delete('/api/agenda/:id', requirePengurusPermission('tambah_agenda'), (req, res) => {
   const { id } = req.params;
   const exists = state.agenda.some((a) => a.id === id);
   if (!exists) {
@@ -3979,7 +4117,7 @@ app.delete('/api/agenda/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ ok: true, agendaId: id });
 });
 
-app.post('/api/news', requirePengurusOrSuperadmin, (req, res) => {
+app.post('/api/news', requirePengurusPermission('buat_berita'), (req, res) => {
   const body = req.body as Partial<{
     title: string;
     category: string;
@@ -4021,7 +4159,7 @@ app.post('/api/news', requirePengurusOrSuperadmin, (req, res) => {
   res.status(201).json({ news: newsItem });
 });
 
-app.patch('/api/news/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.patch('/api/news/:id', requirePengurusPermission('buat_berita'), (req, res) => {
   const { id } = req.params;
   const idx = state.news.findIndex((n) => n.id === id);
   if (idx === -1) {
@@ -4071,7 +4209,7 @@ app.patch('/api/news/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ news: updated });
 });
 
-app.delete('/api/news/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.delete('/api/news/:id', requirePengurusPermission('buat_berita'), (req, res) => {
   const { id } = req.params;
   const exists = state.news.some((n) => n.id === id);
   if (!exists) {
@@ -4090,7 +4228,7 @@ app.delete('/api/news/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ ok: true, newsId: id });
 });
 
-app.post('/api/notulen', requirePengurusOrSuperadmin, (req, res) => {
+app.post('/api/notulen', requirePengurusPermission('kelola_notulen'), (req, res) => {
   const body = (req.body || {}) as Partial<{
     divisionId: DivisionId;
     title: string;
@@ -4150,7 +4288,7 @@ app.post('/api/notulen', requirePengurusOrSuperadmin, (req, res) => {
   res.status(201).json({ notulen: notulenItem });
 });
 
-app.patch('/api/notulen/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.patch('/api/notulen/:id', requirePengurusPermission('kelola_notulen'), (req, res) => {
   const { id } = req.params;
   const idx = state.notulen.findIndex((n) => n.id === id);
   if (idx === -1) {
@@ -4216,7 +4354,7 @@ app.patch('/api/notulen/:id', requirePengurusOrSuperadmin, (req, res) => {
   res.json({ notulen: updated });
 });
 
-app.delete('/api/notulen/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.delete('/api/notulen/:id', requirePengurusPermission('kelola_notulen'), (req, res) => {
   const { id } = req.params;
   const exists = state.notulen.some((n) => n.id === id);
   if (!exists) {
@@ -4256,7 +4394,7 @@ app.patch('/api/notifications/read', (req, res) => {
   res.status(400).json({ error: 'Parameter id atau all diperlukan.' });
 });
 
-app.delete('/api/notifications/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.delete('/api/notifications/:id', requirePengurusPermission('kelola_notifikasi'), (req, res) => {
   const { id } = req.params;
   const exists = state.notifications.some((n) => n.id === id);
   if (!exists) {
@@ -4275,7 +4413,7 @@ app.delete('/api/notifications/:id', requirePengurusOrSuperadmin, (req, res) => 
   res.json({ ok: true, notificationId: id });
 });
 
-app.delete('/api/notifications', requirePengurusOrSuperadmin, (_req, res) => {
+app.delete('/api/notifications', requirePengurusPermission('kelola_notifikasi'), (_req, res) => {
   state.notifications = [];
   saveState(state);
 
@@ -4303,7 +4441,7 @@ function defaultAlertTitle(category: UrgentAlertCategory, deceasedName?: string)
   return deceasedName ? `Berita Duka: ${deceasedName}` : 'Berita Duka Warga';
 }
 
-app.post('/api/alerts', requirePengurusOrSuperadmin, async (req: AuthedRequest, res) => {
+app.post('/api/alerts', requirePengurusPermission('alert_prioritas'), async (req: AuthedRequest, res) => {
   const body = (req.body || {}) as Partial<{
     category: UrgentAlertCategory;
     title: string;
@@ -4361,7 +4499,7 @@ app.post('/api/alerts', requirePengurusOrSuperadmin, async (req: AuthedRequest, 
   res.status(201).json({ alert: alertItem });
 });
 
-app.patch('/api/alerts/:id/resolve', requirePengurusOrSuperadmin, (req, res) => {
+app.patch('/api/alerts/:id/resolve', requirePengurusPermission('alert_prioritas'), (req, res) => {
   const { id } = req.params;
   const idx = (state.alerts || []).findIndex((a) => a.id === id);
   if (idx === -1) {
@@ -4390,7 +4528,7 @@ app.patch('/api/alerts/:id/resolve', requirePengurusOrSuperadmin, (req, res) => 
   res.json({ alert: updated });
 });
 
-app.delete('/api/alerts/:id', requirePengurusOrSuperadmin, (req, res) => {
+app.delete('/api/alerts/:id', requirePengurusPermission('alert_prioritas'), (req, res) => {
   const { id } = req.params;
   const exists = (state.alerts || []).some((a) => a.id === id);
   if (!exists) {

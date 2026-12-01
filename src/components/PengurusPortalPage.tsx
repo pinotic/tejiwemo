@@ -5,10 +5,11 @@ import {
   Radio,
   WifiOff,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ConnectionState } from '../hooks/useRtRealtime';
 import { formatRupiah } from '../lib/format';
-import type { AuthUser, RtSnapshotState } from '../types';
+import { formatPermissionSummary, userHasPermission } from '../lib/permissions';
+import type { AuthUser, PengurusPermission, RtSnapshotState } from '../types';
 import {
   type DashboardTool,
   PENGURUS_TOOL_ITEMS,
@@ -36,17 +37,41 @@ export function PengurusPortalPage({
   onBackToWarga,
   onLogout,
 }: PengurusPortalPageProps) {
-  const [activeTool, setActiveTool] = useState<DashboardTool>(
-    initialTool || (authUser.role === 'superadmin' ? 'akun_pengurus' : 'input_kas')
-  );
-
   const availableTools = useMemo(
     () =>
-      PENGURUS_TOOL_ITEMS.filter(
-        (item) => !item.superadminOnly || authUser.role === 'superadmin'
+      PENGURUS_TOOL_ITEMS.filter((item) =>
+        item.superadminOnly
+          ? authUser.role === 'superadmin'
+          : userHasPermission(authUser, item.id as PengurusPermission)
       ),
-    [authUser.role]
+    [authUser]
   );
+
+  const [activeTool, setActiveTool] = useState<DashboardTool>(() => {
+    if (initialTool) {
+      const target = PENGURUS_TOOL_ITEMS.find((t) => t.id === initialTool);
+      if (
+        target &&
+        (target.superadminOnly
+          ? authUser.role === 'superadmin'
+          : userHasPermission(authUser, target.id as PengurusPermission))
+      ) {
+        return initialTool;
+      }
+    }
+    if (authUser.role === 'superadmin') return 'akun_pengurus';
+    const firstAllowed = PENGURUS_TOOL_ITEMS.find(
+      (item) =>
+        !item.superadminOnly && userHasPermission(authUser, item.id as PengurusPermission)
+    );
+    return firstAllowed?.id || 'input_kas';
+  });
+
+  useEffect(() => {
+    if (availableTools.length > 0 && !availableTools.some((t) => t.id === activeTool)) {
+      setActiveTool(availableTools[0].id);
+    }
+  }, [availableTools, activeTool]);
 
   const pengurusTools = availableTools.filter((t) => !t.superadminOnly);
   const superadminTools = availableTools.filter((t) => t.superadminOnly);
@@ -260,40 +285,51 @@ export function PengurusPortalPage({
 
           {/* Main Management Viewport */}
           <div className="lg:col-span-9 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
-              <div>
-                <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900">
-                  {activeToolMeta.label}
-                </h1>
-                <p className="text-xs text-slate-600">{activeToolMeta.description}</p>
-              </div>
-              <div className="text-xs text-slate-500 font-mono">
-                Hak akses:{' '}
-                <span className="font-semibold text-slate-800">
-                  {authUser.role === 'superadmin'
-                    ? 'Superadmin (Akses Penuh)'
-                    : 'Pengurus RT'}
-                </span>
-              </div>
-            </div>
+            {activeToolMeta ? (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+                  <div>
+                    <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900">
+                      {activeToolMeta.label}
+                    </h1>
+                    <p className="text-xs text-slate-600">{activeToolMeta.description}</p>
+                  </div>
+                  <div className="text-xs text-slate-500 font-mono">
+                    Hak akses:{' '}
+                    <span className="font-semibold text-slate-800">
+                      {formatPermissionSummary(authUser)}
+                    </span>
+                  </div>
+                </div>
 
-            <PengurusDashboardPanel
-              authUser={authUser}
-              activeTool={activeTool}
-              siteSettings={state.siteSettings}
-              hero={state.hero}
-              officials={state.officials}
-              officialsSortMode={state.officialsSortMode || 'auto'}
-              divisions={state.divisions}
-              treasury={state.treasury}
-              divisionReports={state.divisionReports || []}
-              agenda={state.agenda}
-              news={state.news}
-              notulen={state.notulen}
-              proposals={state.proposals}
-              notifications={state.notifications}
-              alerts={state.alerts}
-            />
+                <PengurusDashboardPanel
+                  authUser={authUser}
+                  activeTool={activeTool}
+                  siteSettings={state.siteSettings}
+                  hero={state.hero}
+                  officials={state.officials}
+                  officialsSortMode={state.officialsSortMode || 'auto'}
+                  divisions={state.divisions}
+                  treasury={state.treasury}
+                  divisionReports={state.divisionReports || []}
+                  agenda={state.agenda}
+                  news={state.news}
+                  notulen={state.notulen}
+                  proposals={state.proposals}
+                  notifications={state.notifications}
+                  alerts={state.alerts}
+                />
+              </>
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-2">
+                <div className="text-sm font-semibold text-slate-900">
+                  Belum ada menu role yang diaktifkan untuk akun ini
+                </div>
+                <p className="text-xs text-slate-500">
+                  Hubungi Superadmin untuk mencentang minimal satu role akses pada akun Anda.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </main>

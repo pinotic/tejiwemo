@@ -15,10 +15,111 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { authFetch } from '../lib/auth';
 import { formatDateId } from '../lib/format';
-import type { AuthUser } from '../types';
+import {
+  ALL_PENGURUS_PERMISSIONS,
+  PENGURUS_PERMISSION_OPTIONS,
+  PENGURUS_ROLE_PRESETS,
+  formatPermissionSummary,
+  getEffectivePermissions,
+} from '../lib/permissions';
+import type { AuthRole, AuthUser, PengurusPermission } from '../types';
 
 interface SuperadminUsersPanelProps {
   currentUser: AuthUser;
+}
+
+function isSamePermissionSet(a: PengurusPermission[], b: PengurusPermission[]): boolean {
+  if (a.length !== b.length) return false;
+  const setA = new Set(a);
+  return b.every((item) => setA.has(item));
+}
+
+function RolePermissionsSelector({
+  selected,
+  onChange,
+  compact = false,
+}: {
+  selected: PengurusPermission[];
+  onChange: (next: PengurusPermission[]) => void;
+  compact?: boolean;
+}) {
+  const togglePermission = (perm: PengurusPermission) => {
+    if (selected.includes(perm)) {
+      onChange(selected.filter((p) => p !== perm));
+    } else {
+      const nextSet = new Set([...selected, perm]);
+      onChange(ALL_PENGURUS_PERMISSIONS.filter((p) => nextSet.has(p)));
+    }
+  };
+
+  return (
+    <div className="space-y-2.5 pt-1">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-slate-800">
+          Role / Hak Akses Pengurus
+        </span>
+        <span className="text-[11px] font-mono tabular-nums text-slate-500">
+          {selected.length}/{ALL_PENGURUS_PERMISSIONS.length} dipilih
+        </span>
+      </div>
+
+      {/* Quick Presets */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {PENGURUS_ROLE_PRESETS.map((preset) => {
+          const isMatch = isSamePermissionSet(selected, preset.permissions);
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => onChange([...preset.permissions])}
+              className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                isMatch
+                  ? 'bg-emerald-800 text-white border-emerald-800'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {preset.label}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => onChange([])}
+          className="px-2 py-1 text-[11px] font-medium rounded-md border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+        >
+          Kosongkan
+        </button>
+      </div>
+
+      {/* Checkboxes */}
+      <div className={`grid grid-cols-1 ${compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2'} gap-1.5`}>
+        {PENGURUS_PERMISSION_OPTIONS.map((opt) => {
+          const checked = selected.includes(opt.id);
+          return (
+            <label
+              key={opt.id}
+              className={`flex items-start gap-2 p-2 rounded-lg border text-left cursor-pointer transition-colors ${
+                checked
+                  ? 'bg-emerald-50/70 border-emerald-300'
+                  : 'bg-white border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => togglePermission(opt.id)}
+                className="mt-0.5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-700 shrink-0"
+              />
+              <span className="min-w-0 leading-tight">
+                <span className="block text-xs font-medium text-slate-900">{opt.label}</span>
+                <span className="block text-[10px] text-slate-500 mt-0.5">{opt.hint}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps) {
@@ -34,6 +135,10 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [newDisplayName, setNewDisplayName] = useState('');
   const [newPosition, setNewPosition] = useState('');
+  const [newRole, setNewRole] = useState<AuthRole>('pengurus');
+  const [newPermissions, setNewPermissions] = useState<PengurusPermission[]>([
+    ...ALL_PENGURUS_PERMISSIONS,
+  ]);
   const [newActive, setNewActive] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -44,6 +149,10 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
   const [showEditPassword, setShowEditPassword] = useState(false);
   const [editDisplayName, setEditDisplayName] = useState('');
   const [editPosition, setEditPosition] = useState('');
+  const [editRole, setEditRole] = useState<AuthRole>('pengurus');
+  const [editPermissions, setEditPermissions] = useState<PengurusPermission[]>([
+    ...ALL_PENGURUS_PERMISSIONS,
+  ]);
   const [editActive, setEditActive] = useState(true);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -82,6 +191,15 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+
+    if (newRole === 'pengurus' && newPermissions.length === 0) {
+      setFeedback({
+        kind: 'err',
+        text: 'Centang minimal 1 role akses pengurus sebelum membuat akun.',
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await authFetch('/api/admin/users', {
@@ -92,7 +210,9 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
           password: newPassword,
           displayName: newDisplayName.trim(),
           position: newPosition.trim(),
-          active: newActive,
+          role: newRole,
+          ...(newRole === 'pengurus' ? { permissions: newPermissions } : {}),
+          active: newRole === 'superadmin' ? true : newActive,
         }),
       });
       const data = (await res.json()) as { user?: AuthUser; error?: string };
@@ -102,12 +222,14 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
       setUsers((prev) => [...prev, data.user!]);
       setFeedback({
         kind: 'ok',
-        text: `Akun pengurus "${data.user.username}" (${data.user.displayName}) berhasil dibuat.`,
+        text: `Akun ${data.user.role === 'superadmin' ? 'superadmin' : 'pengurus'} "${data.user.username}" (${data.user.displayName}) berhasil dibuat.`,
       });
       setNewUsername('');
       setNewPassword('');
       setNewDisplayName('');
       setNewPosition('');
+      setNewRole('pengurus');
+      setNewPermissions([...ALL_PENGURUS_PERMISSIONS]);
       setNewActive(true);
     } catch (err) {
       setFeedback({
@@ -126,6 +248,8 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
     setShowEditPassword(false);
     setEditDisplayName(u.displayName);
     setEditPosition(u.position);
+    setEditRole(u.role);
+    setEditPermissions(getEffectivePermissions(u));
     setEditActive(u.active);
     setConfirmDeleteId(null);
   };
@@ -134,6 +258,16 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
     e.preventDefault();
     if (!editingId) return;
     setFeedback(null);
+
+    const isPrimarySuperadmin = editingId === 'usr-superadmin';
+    if (!isPrimarySuperadmin && editRole === 'pengurus' && editPermissions.length === 0) {
+      setFeedback({
+        kind: 'err',
+        text: 'Centang minimal 1 role akses untuk akun pengurus.',
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await authFetch(`/api/admin/users/${editingId}`, {
@@ -143,7 +277,13 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
           username: editUsername.trim().toLowerCase(),
           displayName: editDisplayName.trim(),
           position: editPosition.trim(),
-          active: editActive,
+          ...(isPrimarySuperadmin
+            ? {}
+            : {
+                role: editRole,
+                ...(editRole === 'pengurus' ? { permissions: editPermissions } : {}),
+                active: editRole === 'superadmin' ? true : editActive,
+              }),
           ...(editPassword.trim() ? { password: editPassword } : {}),
         }),
       });
@@ -198,8 +338,8 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
             Kelola Akun Pengurus RT (Superadmin)
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Buat username dan password login untuk pengurus, ubah jabatan, reset password, atau
-            nonaktifkan/hapus akun.
+            Buat username, password, serta centang role/hak akses masing-masing pengurus RT, ubah
+            jabatan, reset password, atau nonaktifkan/hapus akun.
           </p>
         </div>
         <div className="text-xs text-slate-500 font-mono tabular-nums">
@@ -320,15 +460,55 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer pt-1">
-            <input
-              type="checkbox"
-              checked={newActive}
-              onChange={(e) => setNewActive(e.target.checked)}
-              className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-700"
-            />
-            <span>Aktifkan akun langsung setelah dibuat</span>
-          </label>
+          {/* Account Role Type */}
+          <div className="pt-1 space-y-1.5">
+            <label className="block text-xs font-medium text-slate-700">Tipe Akun</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setNewRole('pengurus')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                  newRole === 'pengurus'
+                    ? 'bg-emerald-800 text-white border-emerald-800'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Pengurus RT
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewRole('superadmin')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                  newRole === 'superadmin'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Superadmin
+              </button>
+            </div>
+          </div>
+
+          {newRole === 'pengurus' ? (
+            <RolePermissionsSelector selected={newPermissions} onChange={setNewPermissions} />
+          ) : (
+            <div className="p-3 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
+              Akun <strong className="text-slate-900">Superadmin</strong> otomatis memiliki akses
+              penuh ke seluruh menu pengurus, pengaturan identitas web, dan pengelolaan akun.
+            </div>
+          )}
+
+          {newRole === 'pengurus' && (
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={newActive}
+                onChange={(e) => setNewActive(e.target.checked)}
+                className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-700"
+              />
+              <span>Aktifkan akun langsung setelah dibuat</span>
+            </label>
+          )}
 
           <button
             type="submit"
@@ -336,7 +516,13 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
             className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg transition-colors"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{submitting ? 'Menyimpan...' : 'Buat Akun Pengurus'}</span>
+            <span>
+              {submitting
+                ? 'Menyimpan...'
+                : newRole === 'superadmin'
+                  ? 'Buat Akun Superadmin'
+                  : 'Buat Akun Pengurus'}
+            </span>
           </button>
         </form>
 
@@ -360,6 +546,7 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
                 const isEditing = editingId === u.id;
                 const isConfirmDelete = confirmDeleteId === u.id;
                 const isSuperadminAccount = u.role === 'superadmin';
+                const isPrimarySuperadmin = u.id === 'usr-superadmin';
                 const isSelf = u.id === currentUser.id;
 
                 return (
@@ -445,16 +632,69 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
                           </div>
                         </div>
 
-                        {!isSuperadminAccount && (
-                          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={editActive}
-                              onChange={(e) => setEditActive(e.target.checked)}
-                              className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-700"
-                            />
-                            <span>Akun aktif (dapat login ke Laman Pengurus)</span>
-                          </label>
+                        {!isPrimarySuperadmin ? (
+                          <div className="space-y-3 pt-1">
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-slate-600">
+                                Tipe Akun
+                              </label>
+                              <div className="grid grid-cols-2 gap-2 max-w-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditRole('pengurus')}
+                                  className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                                    editRole === 'pengurus'
+                                      ? 'bg-emerald-800 text-white border-emerald-800'
+                                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  Pengurus RT
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditRole('superadmin')}
+                                  className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                                    editRole === 'superadmin'
+                                      ? 'bg-slate-900 text-white border-slate-900'
+                                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  Superadmin
+                                </button>
+                              </div>
+                            </div>
+
+                            {editRole === 'pengurus' ? (
+                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                <RolePermissionsSelector
+                                  selected={editPermissions}
+                                  onChange={setEditPermissions}
+                                  compact
+                                />
+                              </div>
+                            ) : (
+                              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+                                Akun Superadmin memiliki seluruh hak akses portal pengurus dan
+                                superadmin.
+                              </div>
+                            )}
+
+                            {editRole === 'pengurus' && (
+                              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={editActive}
+                                  onChange={(e) => setEditActive(e.target.checked)}
+                                  className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-700"
+                                />
+                                <span>Akun aktif (dapat login ke Laman Pengurus)</span>
+                              </label>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+                            Akun Superadmin utama selalu aktif dan memiliki seluruh hak akses.
+                          </div>
                         )}
 
                         <div className="flex justify-end gap-2">
@@ -531,6 +771,12 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
                               Dibuat {formatDateId(u.createdAt)}
                             </span>
                           </div>
+
+                          {!isSuperadminAccount && (
+                            <div className="text-[11px] text-slate-600">
+                              Role: <span className="font-medium text-slate-800">{formatPermissionSummary(u)}</span>
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -540,7 +786,7 @@ export function SuperadminUsersPanel({ currentUser }: SuperadminUsersPanelProps)
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
                           >
                             <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Edit / Password</span>
+                            <span>Edit / Role</span>
                           </button>
 
                           {!isSuperadminAccount &&
