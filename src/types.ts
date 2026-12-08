@@ -202,6 +202,7 @@ export interface SiteSettings {
   regionIdentity: string;
   locationName: string;
   hotlineNumber?: string;
+  hotlineLabel?: string;
 }
 
 export type OfficialsSortMode = 'auto' | 'manual';

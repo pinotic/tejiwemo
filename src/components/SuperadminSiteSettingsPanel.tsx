@@ -17,6 +17,9 @@ export function SuperadminSiteSettingsPanel({
   const [hotlineNumber, setHotlineNumber] = useState(
     siteSettings.hotlineNumber || '085536362553'
   );
+  const [hotlineLabel, setHotlineLabel] = useState(
+    siteSettings.hotlineLabel || 'Satgas Anti Bullying dan Kekerasan'
+  );
   const [syncHeroEyebrow, setSyncHeroEyebrow] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
@@ -29,6 +32,7 @@ export function SuperadminSiteSettingsPanel({
     setRegionCode(siteSettings.regionCode);
     setLocationName(siteSettings.locationName);
     setHotlineNumber(siteSettings.hotlineNumber || '085536362553');
+    setHotlineLabel(siteSettings.hotlineLabel || 'Satgas Anti Bullying dan Kekerasan');
   }, [siteSettings]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -45,6 +49,7 @@ export function SuperadminSiteSettingsPanel({
           regionCode,
           locationName,
           hotlineNumber,
+          hotlineLabel,
           syncHeroEyebrow,
         }),
       });
@@ -193,28 +198,49 @@ export function SuperadminSiteSettingsPanel({
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="site-hotline-number"
-              className="block text-xs font-medium text-red-800 mb-1"
-            >
-              Nomor Satgas Anti Bullying dan Kekerasan
-            </label>
-            <div className="relative">
-              <Phone
-                className="w-4 h-4 text-red-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="site-hotline-label"
+                className="block text-xs font-medium text-red-800 mb-1"
+              >
+                Tulisan / Nama Layanan Hotline
+              </label>
               <input
-                id="site-hotline-number"
-                type="tel"
+                id="site-hotline-label"
+                type="text"
                 required
-                maxLength={24}
-                value={hotlineNumber}
-                onChange={(e) => setHotlineNumber(e.target.value)}
-                placeholder="Contoh: 085536362553"
-                className="w-full pl-9 pr-3 py-2 text-sm font-mono border border-red-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-700"
+                maxLength={70}
+                value={hotlineLabel}
+                onChange={(e) => setHotlineLabel(e.target.value)}
+                placeholder="Contoh: Satgas Anti Bullying dan Kekerasan"
+                className="w-full px-3 py-2 text-sm border border-red-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-700"
               />
+            </div>
+
+            <div>
+              <label
+                htmlFor="site-hotline-number"
+                className="block text-xs font-medium text-red-800 mb-1"
+              >
+                Nomor Telepon / WhatsApp Hotline
+              </label>
+              <div className="relative">
+                <Phone
+                  className="w-4 h-4 text-red-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="site-hotline-number"
+                  type="tel"
+                  required
+                  maxLength={24}
+                  value={hotlineNumber}
+                  onChange={(e) => setHotlineNumber(e.target.value)}
+                  placeholder="Contoh: 085536362553"
+                  className="w-full pl-9 pr-3 py-2 text-sm font-mono border border-red-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-700"
+                />
+              </div>
             </div>
           </div>
 
@@ -268,7 +294,8 @@ export function SuperadminSiteSettingsPanel({
                 Berita {regionCode.trim() || 'RT 01 / RW 05'}
               </div>
               <div className="text-[11px] text-red-700 font-semibold font-mono tabular-nums">
-                Satgas Anti Bullying dan Kekerasan: {hotlineNumber.trim() || '085536362553'}
+                {hotlineLabel.trim() || 'Satgas Anti Bullying dan Kekerasan'}:{' '}
+                {hotlineNumber.trim() || '085536362553'}
               </div>
               <div className="text-[11px] text-slate-500">
                 Footer: {webTitle.trim() || 'Portal Warga'} ·{' '}

@@ -234,10 +234,12 @@ export function OverviewSection({
         </div>
       </section>
 
-      {/* Satgas Anti Bullying dan Kekerasan Bar */}
+      {/* Hotline / Satgas Bar */}
       {hotline && (
         <section
-          aria-label="Satgas Anti Bullying dan Kekerasan"
+          aria-label={
+            state.siteSettings.hotlineLabel?.trim() || 'Satgas Anti Bullying dan Kekerasan'
+          }
           className="bg-red-50/70 border border-red-200 rounded-xl p-4 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
         >
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
@@ -246,10 +248,11 @@ export function OverviewSection({
             </div>
             <div className="min-w-0">
               <h2 className="font-display text-sm sm:text-base font-bold text-red-950">
-                Satgas Anti Bullying dan Kekerasan · {state.siteSettings.regionCode}
+                {state.siteSettings.hotlineLabel?.trim() || 'Satgas Anti Bullying dan Kekerasan'} ·{' '}
+                {state.siteSettings.regionCode}
               </h2>
               <p className="text-xs text-red-900/80 mt-0.5">
-                Layanan cepat pengaduan perundungan, kekerasan, serta kondisi darurat keamanan warga.
+                Layanan cepat pengaduan warga serta kondisi darurat lingkungan RT.
               </p>
             </div>
           </div>

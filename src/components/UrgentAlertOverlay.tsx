@@ -161,6 +161,7 @@ interface UrgentAlertModalProps {
   activeCount: number;
   regionIdentity: string;
   hotlineNumber?: string;
+  hotlineLabel?: string;
   onAcknowledge: (alertId: string) => void;
 }
 
@@ -169,6 +170,7 @@ export function UrgentAlertModal({
   activeCount,
   regionIdentity,
   hotlineNumber,
+  hotlineLabel = 'Satgas Anti Bullying dan Kekerasan',
   onAcknowledge,
 }: UrgentAlertModalProps) {
   useEffect(() => {
@@ -284,7 +286,7 @@ export function UrgentAlertModal({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-red-700 hover:bg-red-800 border border-red-800 rounded-lg transition-colors"
                 >
                   <PhoneCall className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Satgas Anti Bullying dan Kekerasan</span>
+                  <span>{hotlineLabel.trim() || 'Satgas Anti Bullying dan Kekerasan'}</span>
                   <span className="font-mono tabular-nums">· {hotline.display}</span>
                 </a>
               )}

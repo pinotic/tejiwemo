@@ -1,6 +1,7 @@
-import { Newspaper, Plus, Trash2, X } from 'lucide-react';
+import { Newspaper, Plus, Trash2, Upload, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatDateId } from '../lib/format';
+import { compressImageFile } from '../lib/imageUpload';
 import type { NewsItem, UserRole } from '../types';
 
 interface BeritaSectionProps {
@@ -11,14 +12,6 @@ interface BeritaSectionProps {
   locationName?: string;
   onViewAll?: () => void;
 }
-
-const NEWS_PHOTO_PRESETS = [
-  { label: 'Tanpa Foto', url: '' },
-  { label: 'Balai Warga Dinoyo', url: '/src/assets/images/hero_dinoyo_rt01_1794982207800.jpg' },
-  { label: 'Kerja Bakti Warga', url: '/src/assets/images/kegiatan_kerja_bakti_1794973651734.jpg' },
-  { label: 'Posyandu & Sosial', url: '/src/assets/images/kegiatan_posyandu_1794973652119.jpg' },
-  { label: 'Ronda & Keamanan', url: '/src/assets/images/kegiatan_ronda_malam_1794973653012.jpg' },
-];
 
 export function BeritaSection({
   news,
@@ -36,7 +29,8 @@ export function BeritaSection({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Pengumuman');
   const [author, setAuthor] = useState('Pengurus RT 01 / RW 05');
-  const [imageUrl, setImageUrl] = useState(NEWS_PHOTO_PRESETS[1].url);
+  const [imageUrl, setImageUrl] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [summary, setSummary] = useState('');
   const [content, setContent] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -55,6 +49,22 @@ export function BeritaSection({
         : news.filter((n) => n.category === selectedCategory);
     return compact ? filtered.slice(0, 3) : filtered;
   }, [news, selectedCategory, compact]);
+
+  const handleNewsFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setFormError(null);
+    setUploadingImage(true);
+    try {
+      const { dataUrl } = await compressImageFile(file, 'hero');
+      setImageUrl(dataUrl);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Gagal memproses foto berita.');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const handleCreateNews = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,6 +87,7 @@ export function BeritaSection({
       if (!res.ok) throw new Error(data.error || 'Gagal menerbitkan berita');
       setShowCreateModal(false);
       setTitle('');
+      setImageUrl('');
       setSummary('');
       setContent('');
     } catch (err) {
@@ -406,21 +417,47 @@ export function BeritaSection({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Foto Ilustrasi
+                    Foto Berita (Opsional)
                   </label>
-                  <select
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                  >
-                    {NEWS_PHOTO_PRESETS.map((p) => (
-                      <option key={p.label} value={p.url}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-2">
+                    <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {uploadingImage
+                          ? 'Memproses...'
+                          : imageUrl
+                            ? 'Ganti Foto'
+                            : 'Upload Foto'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={uploadingImage}
+                        onChange={handleNewsFileUpload}
+                        className="sr-only"
+                      />
+                    </label>
+                    {imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setImageUrl('')}
+                        className="px-2.5 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg"
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
+
+              {imageUrl && (
+                <img
+                  src={imageUrl}
+                  alt="Pratinjau foto berita"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-32 object-cover rounded-lg border border-slate-200"
+                />
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">

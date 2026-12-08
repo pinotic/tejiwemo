@@ -16,6 +16,7 @@ const EMPTY_STATE: RtSnapshotState = {
     regionIdentity: 'RT 01 / RW 05 · Kelurahan Dinoyo',
     locationName: 'Balai Warga Kelurahan Dinoyo',
     hotlineNumber: '085536362553',
+    hotlineLabel: 'Satgas Anti Bullying dan Kekerasan',
   },
   hero: {
     eyebrow: 'RT 01 / RW 05 · Kelurahan Dinoyo',

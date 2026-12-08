@@ -15,6 +15,7 @@ import type { AuthUser } from '../types';
 interface WorkspaceToolbarProps {
   regionIdentity?: string;
   hotlineNumber?: string;
+  hotlineLabel?: string;
   authUser: AuthUser | null;
   onOpenPengurusPortal: () => void;
   unreadCount: number;
@@ -25,6 +26,7 @@ interface WorkspaceToolbarProps {
 export function WorkspaceToolbar({
   regionIdentity = 'RT 01 / RW 05 · Kelurahan Dinoyo',
   hotlineNumber,
+  hotlineLabel = 'Satgas Anti Bullying dan Kekerasan',
   authUser,
   onOpenPengurusPortal,
   unreadCount,
@@ -32,6 +34,7 @@ export function WorkspaceToolbar({
   connectionState,
 }: WorkspaceToolbarProps) {
   const hotline = buildPhoneLinks(hotlineNumber);
+  const resolvedLabel = hotlineLabel.trim() || 'Satgas Anti Bullying dan Kekerasan';
 
   return (
     <div className="bg-white border-b border-slate-200">
@@ -63,16 +66,16 @@ export function WorkspaceToolbar({
           </span>
         </div>
 
-        {/* Citizen Actions: Red Satgas Anti Bullying & Kekerasan + Notification Bell + Pengurus Key */}
+        {/* Citizen Actions: Red Hotline Button + Notification Bell + Pengurus Key */}
         <div className="flex flex-wrap items-center gap-2">
           {hotline && (
             <a
               href={hotline.telHref}
-              aria-label={`Hubungi Satgas Anti Bullying dan Kekerasan ${hotline.display}`}
+              aria-label={`Hubungi ${resolvedLabel} ${hotline.display}`}
               className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-3 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 border border-red-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
             >
               <ShieldAlert className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Satgas Anti Bullying dan Kekerasan</span>
+              <span>{resolvedLabel}</span>
               <span className="font-mono tabular-nums font-bold opacity-95">
                 · {hotline.display}
               </span>

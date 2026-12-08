@@ -676,6 +676,7 @@ function createSeedState(): RtSnapshotState {
       regionIdentity: 'RT 01 / RW 05 · Kelurahan Dinoyo',
       locationName: 'Balai Warga Kelurahan Dinoyo',
       hotlineNumber: '085536362553',
+      hotlineLabel: 'Satgas Anti Bullying dan Kekerasan',
     },
     hero: {
       eyebrow: 'RT 01 / RW 05 · Kelurahan Dinoyo',
@@ -1554,12 +1555,21 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
   if (!parsed.siteSettings || !parsed.siteSettings.webTitle) {
     parsed.siteSettings = seedRef.siteSettings;
     mutated = true;
-  } else if (typeof parsed.siteSettings.hotlineNumber !== 'string') {
-    parsed.siteSettings = {
-      ...parsed.siteSettings,
-      hotlineNumber: seedRef.siteSettings.hotlineNumber,
-    };
-    mutated = true;
+  } else {
+    if (typeof parsed.siteSettings.hotlineNumber !== 'string') {
+      parsed.siteSettings = {
+        ...parsed.siteSettings,
+        hotlineNumber: seedRef.siteSettings.hotlineNumber,
+      };
+      mutated = true;
+    }
+    if (typeof parsed.siteSettings.hotlineLabel !== 'string' || !parsed.siteSettings.hotlineLabel.trim()) {
+      parsed.siteSettings = {
+        ...parsed.siteSettings,
+        hotlineLabel: seedRef.siteSettings.hotlineLabel,
+      };
+      mutated = true;
+    }
   }
   if (!parsed.hero || !parsed.hero.title) {
     parsed.hero = seedRef.hero;
@@ -2750,6 +2760,11 @@ function sanitizeHotlineInput(raw: string | undefined): string {
   return raw.replace(/[^0-9+\-\s()]/g, '').trim().slice(0, 30);
 }
 
+function sanitizeHotlineLabel(raw: string | undefined): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\s+/g, ' ').trim().slice(0, 70);
+}
+
 const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
   const body = (req.body || {}) as Partial<SiteSettings> & { syncHeroEyebrow?: boolean };
   const webTitle = (body.webTitle ?? state.siteSettings.webTitle).trim();
@@ -2760,9 +2775,17 @@ const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
     body.hotlineNumber !== undefined
       ? sanitizeHotlineInput(body.hotlineNumber)
       : state.siteSettings.hotlineNumber ?? '085536362553';
+  const hotlineLabel =
+    body.hotlineLabel !== undefined
+      ? sanitizeHotlineLabel(body.hotlineLabel)
+      : state.siteSettings.hotlineLabel ?? 'Satgas Anti Bullying dan Kekerasan';
 
   if (!webTitle || !regionIdentity) {
     res.status(400).json({ error: 'Judul web dan tulisan identitas wilayah wajib diisi.' });
+    return;
+  }
+  if (!hotlineLabel) {
+    res.status(400).json({ error: 'Tulisan / nama layanan Satgas wajib diisi.' });
     return;
   }
 
@@ -2772,6 +2795,7 @@ const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
     regionCode: (regionCode || 'RT 01 / RW 05').slice(0, 40),
     locationName: (locationName || 'Balai Warga Kelurahan Dinoyo').slice(0, 90),
     hotlineNumber,
+    hotlineLabel,
   };
 
   state.siteSettings = nextSettings;
@@ -2802,16 +2826,26 @@ app.patch('/api/site-settings', requireSuperadmin, handleUpdateSiteSettings);
 app.put('/api/site-settings', requireSuperadmin, handleUpdateSiteSettings);
 
 app.patch('/api/site-settings/hotline', requirePengurusPermission('alert_prioritas'), (req, res) => {
-  const body = (req.body || {}) as Partial<{ hotlineNumber: string }>;
+  const body = (req.body || {}) as Partial<{ hotlineNumber: string; hotlineLabel: string }>;
   const hotlineNumber = sanitizeHotlineInput(body.hotlineNumber);
   if (!hotlineNumber || hotlineNumber.replace(/\D/g, '').length < 6) {
     res.status(400).json({ error: 'Nomor hotline harus berisi minimal 6 digit angka yang valid.' });
     return;
   }
 
+  const hotlineLabel =
+    body.hotlineLabel !== undefined
+      ? sanitizeHotlineLabel(body.hotlineLabel)
+      : state.siteSettings.hotlineLabel ?? 'Satgas Anti Bullying dan Kekerasan';
+  if (!hotlineLabel) {
+    res.status(400).json({ error: 'Tulisan / nama layanan Satgas wajib diisi.' });
+    return;
+  }
+
   const nextSettings: SiteSettings = {
     ...state.siteSettings,
     hotlineNumber,
+    hotlineLabel,
   };
   state.siteSettings = nextSettings;
   saveState(state);
@@ -4136,6 +4170,13 @@ app.post('/api/news', requirePengurusPermission('buat_berita'), (req, res) => {
     return;
   }
 
+  const rawImage = (body.imageUrl || '').trim();
+  const imageUrl = rawImage ? sanitizeImageInput(rawImage) : undefined;
+  if (rawImage && !imageUrl) {
+    res.status(400).json({ error: 'Format atau ukuran foto berita tidak valid.' });
+    return;
+  }
+
   const now = new Date().toISOString();
   const newsItem: NewsItem = {
     id: `news-${Date.now()}`,
@@ -4145,7 +4186,7 @@ app.post('/api/news', requirePengurusPermission('buat_berita'), (req, res) => {
     content: content.slice(0, 2000),
     author: (body.author || 'Pengurus RT 01 / RW 05').trim().slice(0, 80),
     publishedAt: now,
-    imageUrl: body.imageUrl ? body.imageUrl.trim().slice(0, 300) || undefined : undefined,
+    imageUrl,
   };
 
   state.news = [newsItem, ...state.news];
@@ -4184,6 +4225,14 @@ app.patch('/api/news/:id', requirePengurusPermission('buat_berita'), (req, res) 
     return;
   }
 
+  const rawImage = body.imageUrl !== undefined ? body.imageUrl.trim() : undefined;
+  const sanitizedImage =
+    rawImage !== undefined ? (rawImage ? sanitizeImageInput(rawImage) : undefined) : existing.imageUrl;
+  if (rawImage && !sanitizedImage) {
+    res.status(400).json({ error: 'Format atau ukuran foto berita tidak valid.' });
+    return;
+  }
+
   const summaryInput = body.summary !== undefined ? body.summary.trim() : existing.summary;
   const updated: NewsItem = {
     ...existing,
@@ -4192,10 +4241,7 @@ app.patch('/api/news/:id', requirePengurusPermission('buat_berita'), (req, res) 
     summary: (summaryInput || content.slice(0, 160)).slice(0, 220),
     content: content.slice(0, 2000),
     author: ((body.author ?? existing.author) || 'Pengurus RT 01 / RW 05').trim().slice(0, 80),
-    imageUrl:
-      body.imageUrl !== undefined
-        ? body.imageUrl.trim().slice(0, 300) || undefined
-        : existing.imageUrl,
+    imageUrl: sanitizedImage,
   };
 
   state.news[idx] = updated;

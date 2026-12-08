@@ -131,6 +131,9 @@ export function PengurusAlertPanel({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
+  const [hotlineLabelInput, setHotlineLabelInput] = useState(
+    siteSettings.hotlineLabel || 'Satgas Anti Bullying dan Kekerasan'
+  );
   const [hotlineInput, setHotlineInput] = useState(
     siteSettings.hotlineNumber || '085536362553'
   );
@@ -141,8 +144,11 @@ export function PengurusAlertPanel({
   } | null>(null);
 
   useEffect(() => {
+    setHotlineLabelInput(
+      siteSettings.hotlineLabel || 'Satgas Anti Bullying dan Kekerasan'
+    );
     setHotlineInput(siteSettings.hotlineNumber || '085536362553');
-  }, [siteSettings.hotlineNumber]);
+  }, [siteSettings.hotlineLabel, siteSettings.hotlineNumber]);
 
   const handleSaveHotline = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -152,20 +158,23 @@ export function PengurusAlertPanel({
       const res = await authFetch('/api/site-settings/hotline', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hotlineNumber: hotlineInput }),
+        body: JSON.stringify({
+          hotlineLabel: hotlineLabelInput,
+          hotlineNumber: hotlineInput,
+        }),
       });
       const data = (await res.json()) as { siteSettings?: SiteSettings; error?: string };
       if (!res.ok || !data.siteSettings) {
-        throw new Error(data.error || 'Gagal menyimpan nomor Satgas.');
+        throw new Error(data.error || 'Gagal menyimpan pengaturan layanan hotline.');
       }
       setHotlineFeedback({
         kind: 'ok',
-        text: `Nomor Satgas Anti Bullying dan Kekerasan diperbarui menjadi ${data.siteSettings.hotlineNumber}.`,
+        text: `Layanan "${data.siteSettings.hotlineLabel}" (${data.siteSettings.hotlineNumber}) berhasil diperbarui secara real-time.`,
       });
     } catch (err) {
       setHotlineFeedback({
         kind: 'err',
-        text: err instanceof Error ? err.message : 'Gagal memperbarui nomor Satgas.',
+        text: err instanceof Error ? err.message : 'Gagal memperbarui layanan hotline.',
       });
     } finally {
       setHotlineSaving(false);
@@ -558,10 +567,11 @@ export function PengurusAlertPanel({
             <div>
               <div className="flex items-center gap-1.5 text-xs font-bold text-red-800">
                 <ShieldAlert className="w-4 h-4" aria-hidden="true" />
-                <span>Nomor Satgas Anti Bullying dan Kekerasan</span>
+                <span>Label &amp; Nomor Layanan Darurat / Satgas</span>
               </div>
               <p className="text-xs text-red-900/80 mt-0.5">
-                Ditampilkan berwarna merah pada laman warga, footer, &amp; jendela alert darurat.
+                Tulisan tombol dan nomor telepon ditampilkan berwarna merah pada laman warga &amp;
+                jendela alert darurat.
               </p>
             </div>
           </div>
@@ -578,25 +588,55 @@ export function PengurusAlertPanel({
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="tel"
-              required
-              maxLength={24}
-              aria-label="Nomor Satgas Anti Bullying dan Kekerasan"
-              value={hotlineInput}
-              onChange={(e) => setHotlineInput(e.target.value)}
-              placeholder="Contoh: 085536362553"
-              className="flex-1 px-3 py-2 text-sm font-mono bg-white border border-red-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-700"
-            />
-            <button
-              type="submit"
-              disabled={hotlineSaving}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{hotlineSaving ? 'Menyimpan...' : 'Simpan Nomor Satgas'}</span>
-            </button>
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+            <div className="sm:col-span-6">
+              <label
+                htmlFor="alert-hotline-label"
+                className="block text-[11px] font-medium text-red-900 mb-1"
+              >
+                Tulisan / Nama Layanan
+              </label>
+              <input
+                id="alert-hotline-label"
+                type="text"
+                required
+                maxLength={70}
+                value={hotlineLabelInput}
+                onChange={(e) => setHotlineLabelInput(e.target.value)}
+                placeholder="Contoh: Satgas Anti Bullying dan Kekerasan"
+                className="w-full px-3 py-2 text-sm bg-white border border-red-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-700"
+              />
+            </div>
+
+            <div className="sm:col-span-3">
+              <label
+                htmlFor="alert-hotline-number"
+                className="block text-[11px] font-medium text-red-900 mb-1"
+              >
+                Nomor Telepon / WA
+              </label>
+              <input
+                id="alert-hotline-number"
+                type="tel"
+                required
+                maxLength={24}
+                value={hotlineInput}
+                onChange={(e) => setHotlineInput(e.target.value)}
+                placeholder="085536362553"
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-red-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-700"
+              />
+            </div>
+
+            <div className="sm:col-span-3">
+              <button
+                type="submit"
+                disabled={hotlineSaving}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{hotlineSaving ? 'Menyimpan...' : 'Simpan Layanan'}</span>
+              </button>
+            </div>
           </div>
         </form>
 

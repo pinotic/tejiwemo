@@ -308,6 +308,7 @@ export default function App() {
       <WorkspaceToolbar
         regionIdentity={state.siteSettings.regionIdentity}
         hotlineNumber={state.siteSettings.hotlineNumber}
+        hotlineLabel={state.siteSettings.hotlineLabel}
         authUser={authUser}
         onOpenPengurusPortal={() => {
           setNotificationsOpen(false);
@@ -498,6 +499,7 @@ export default function App() {
         activeCount={activeAlerts.length}
         regionIdentity={state.siteSettings.regionIdentity}
         hotlineNumber={state.siteSettings.hotlineNumber}
+        hotlineLabel={state.siteSettings.hotlineLabel}
         onAcknowledge={(id) => {
           acknowledgeAlert(id);
           if (manualAlertId === id) {
