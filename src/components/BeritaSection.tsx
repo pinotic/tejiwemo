@@ -1,8 +1,17 @@
-import { Newspaper, Plus, Trash2, Upload, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Check, Copy, MessageCircle, Newspaper, Plus, Share2, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { authFetch } from '../lib/auth';
 import { formatDateId } from '../lib/format';
 import { compressImageFile } from '../lib/imageUpload';
 import type { NewsItem, UserRole } from '../types';
+
+const DEFAULT_NEWS_CATEGORIES = [
+  'Pengumuman',
+  'Lingkungan',
+  'Keamanan',
+  'Kesehatan',
+  'Sosial',
+];
 
 interface BeritaSectionProps {
   news: NewsItem[];
@@ -10,6 +19,8 @@ interface BeritaSectionProps {
   compact?: boolean;
   regionCode?: string;
   locationName?: string;
+  selectedNewsId?: string | null;
+  onSelectNewsId?: (newsId: string | null) => void;
   onViewAll?: () => void;
 }
 
@@ -19,15 +30,25 @@ export function BeritaSection({
   compact = false,
   regionCode = 'RT 01 / RW 05',
   locationName = 'Balai Warga Kelurahan Dinoyo',
+  selectedNewsId,
+  onSelectNewsId,
   onViewAll,
 }: BeritaSectionProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [readingNews, setReadingNews] = useState<NewsItem | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
 
+  // Share feedback states
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [sharingNative, setSharingNative] = useState(false);
+
   // Create news modal states
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Pengumuman');
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState('');
   const [author, setAuthor] = useState('Pengurus RT 01 / RW 05');
   const [imageUrl, setImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -37,10 +58,42 @@ export function BeritaSection({
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!selectedNewsId) return;
+    const match = news.find((n) => n.id === selectedNewsId);
+    if (match) {
+      setReadingNews(match);
+    }
+  }, [selectedNewsId, news]);
+
+  useEffect(() => {
+    setCopiedLink(false);
+    setShareNote(null);
+  }, [readingNews?.id]);
+
   const categories = useMemo(() => {
     const set = new Set<string>(news.map((n) => n.category).filter(Boolean));
     return Array.from(set);
   }, [news]);
+
+  const availableCategories = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const pushCategory = (raw: string | undefined) => {
+      const trimmed = (raw || '').trim();
+      if (!trimmed) return;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(trimmed);
+      }
+    };
+    DEFAULT_NEWS_CATEGORIES.forEach(pushCategory);
+    news.forEach((n) => pushCategory(n.category));
+    customCategories.forEach(pushCategory);
+    pushCategory(category);
+    return list;
+  }, [news, customCategories, category]);
 
   const visibleNews = useMemo(() => {
     const filtered =
@@ -49,6 +102,28 @@ export function BeritaSection({
         : news.filter((n) => n.category === selectedCategory);
     return compact ? filtered.slice(0, 3) : filtered;
   }, [news, selectedCategory, compact]);
+
+  const openReader = (item: NewsItem) => {
+    setReadingNews(item);
+    onSelectNewsId?.(item.id);
+  };
+
+  const closeReader = () => {
+    setReadingNews(null);
+    onSelectNewsId?.(null);
+  };
+
+  const applyCustomCategory = (rawValue: string): string | null => {
+    const cleaned = rawValue.trim().slice(0, 40);
+    if (!cleaned) return null;
+    setCustomCategories((prev) =>
+      prev.some((c) => c.toLowerCase() === cleaned.toLowerCase()) ? prev : [...prev, cleaned]
+    );
+    setCategory(cleaned);
+    setNewCategoryInput('');
+    setAddingCategory(false);
+    return cleaned;
+  };
 
   const handleNewsFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -71,12 +146,14 @@ export function BeritaSection({
     setFormError(null);
     setSubmitting(true);
     try {
-      const res = await fetch('/api/news', {
+      const resolvedCategory =
+        (addingCategory && applyCustomCategory(newCategoryInput)) || category;
+      const res = await authFetch('/api/news', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title,
-          category,
+          category: resolvedCategory,
           author,
           imageUrl,
           summary,
@@ -87,6 +164,9 @@ export function BeritaSection({
       if (!res.ok) throw new Error(data.error || 'Gagal menerbitkan berita');
       setShowCreateModal(false);
       setTitle('');
+      setCategory('Pengumuman');
+      setAddingCategory(false);
+      setNewCategoryInput('');
       setImageUrl('');
       setSummary('');
       setContent('');
@@ -99,14 +179,84 @@ export function BeritaSection({
 
   const handleDeleteNews = async (newsId: string) => {
     try {
-      const res = await fetch(`/api/news/${newsId}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/news/${newsId}`, { method: 'DELETE' });
       if (!res.ok) return;
       setConfirmDeleteId(null);
       if (readingNews?.id === newsId) {
-        setReadingNews(null);
+        closeReader();
       }
     } catch {
       // ignore
+    }
+  };
+
+  const buildShareUrl = (item: NewsItem) =>
+    `${window.location.origin}/?berita=${encodeURIComponent(item.id)}`;
+
+  const handleCopyShareLink = async (item: NewsItem) => {
+    const shareUrl = buildShareUrl(item);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setShareNote('Link berita tersalin (pratinjau foto otomatis tampil saat dibagikan).');
+      window.setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      setShareNote(`Salin tautan berikut: ${shareUrl}`);
+    }
+  };
+
+  const handleNativeShare = async (item: NewsItem) => {
+    const shareUrl = buildShareUrl(item);
+    const shareText = `${item.title}\n\n${item.summary || item.content.slice(0, 140)}`;
+    setShareNote(null);
+
+    if (typeof navigator.share !== 'function') {
+      await handleCopyShareLink(item);
+      return;
+    }
+
+    setSharingNative(true);
+    try {
+      let imageFile: File | null = null;
+      const imageSource = item.imageUrl || `/api/news/${encodeURIComponent(item.id)}/image`;
+      try {
+        const res = await fetch(imageSource);
+        if (res.ok) {
+          const blob = await res.blob();
+          if (blob.type.startsWith('image/')) {
+            const ext = blob.type.includes('png')
+              ? 'png'
+              : blob.type.includes('webp')
+                ? 'webp'
+                : 'jpg';
+            imageFile = new File([blob], `${item.id}.${ext}`, { type: blob.type });
+          }
+        }
+      } catch {
+        // Fallback to URL-only Web Share below
+      }
+
+      if (imageFile && navigator.canShare?.({ files: [imageFile] })) {
+        await navigator.share({
+          title: item.title,
+          text: `${shareText}\n\n${shareUrl}`,
+          url: shareUrl,
+          files: [imageFile],
+        });
+      } else {
+        await navigator.share({
+          title: item.title,
+          text: shareText,
+          url: shareUrl,
+        });
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
+      await handleCopyShareLink(item);
+    } finally {
+      setSharingNative(false);
     }
   };
 
@@ -275,7 +425,7 @@ export function BeritaSection({
                   )}
                   <button
                     type="button"
-                    onClick={() => setReadingNews(item)}
+                    onClick={() => openReader(item)}
                     className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
                   >
                     Baca →
@@ -294,7 +444,7 @@ export function BeritaSection({
           aria-modal="true"
           aria-labelledby="news-reader-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          onClick={() => setReadingNews(null)}
+          onClick={closeReader}
         >
           <div
             className="bg-white border border-slate-200 rounded-xl max-w-xl w-full overflow-hidden max-h-[90vh] flex flex-col"
@@ -320,7 +470,7 @@ export function BeritaSection({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setReadingNews(null)}
+                  onClick={closeReader}
                   aria-label="Tutup berita"
                   className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100"
                 >
@@ -342,6 +492,54 @@ export function BeritaSection({
               <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
                 {readingNews.content}
               </p>
+
+              {/* Share Options */}
+              <div className="pt-4 border-t border-slate-100 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Bagikan Berita
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={sharingNative}
+                      onClick={() => handleNativeShare(readingNews)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{sharingNative ? 'Menyiapkan...' : 'Bagikan'}</span>
+                    </button>
+
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(
+                        `${readingNews.title}\n${readingNews.summary || ''}\n\nBaca selengkapnya: ${buildShareUrl(readingNews)}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>WhatsApp</span>
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => handleCopyShareLink(readingNews)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {copiedLink ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>{copiedLink ? 'Tersalin' : 'Salin Link'}</span>
+                    </button>
+                  </div>
+                </div>
+                {shareNote && (
+                  <p className="text-[11px] text-emerald-800">{shareNote}</p>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -399,28 +597,74 @@ export function BeritaSection({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Kategori
-                  </label>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Kategori
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingCategory((prev) => !prev);
+                        setNewCategoryInput('');
+                      }}
+                      className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+                    >
+                      {addingCategory ? 'Batal' : '+ Tambah Kategori'}
+                    </button>
+                  </div>
                   <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
+                    value={addingCategory ? '__custom__' : category}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') {
+                        setAddingCategory(true);
+                      } else {
+                        setAddingCategory(false);
+                        setCategory(e.target.value);
+                      }
+                    }}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                   >
-                    <option value="Pengumuman">Pengumuman</option>
-                    <option value="Lingkungan">Lingkungan</option>
-                    <option value="Keamanan">Keamanan</option>
-                    <option value="Kesehatan">Kesehatan</option>
-                    <option value="Sosial">Sosial</option>
+                    {availableCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                    <option value="__custom__">+ Tulis Kategori Baru...</option>
                   </select>
+                  {addingCategory && (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={newCategoryInput}
+                        onChange={(e) => setNewCategoryInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            applyCustomCategory(newCategoryInput);
+                          }
+                        }}
+                        placeholder="Contoh: Kegiatan PKK / Lomba"
+                        className="min-w-0 flex-1 px-2.5 py-1.5 text-xs border border-emerald-300 rounded-lg bg-emerald-50/40 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => applyCustomCategory(newCategoryInput)}
+                        disabled={!newCategoryInput.trim()}
+                        className="px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-40 rounded-lg whitespace-nowrap shrink-0"
+                      >
+                        Pakai
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Foto Berita (Opsional)
                   </label>
                   <div className="flex items-center gap-2">
-                    <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors">
+                    <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors whitespace-nowrap">
                       <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>
                         {uploadingImage
@@ -441,7 +685,7 @@ export function BeritaSection({
                       <button
                         type="button"
                         onClick={() => setImageUrl('')}
-                        className="px-2.5 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg"
+                        className="px-2.5 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg whitespace-nowrap shrink-0"
                       >
                         Hapus
                       </button>
@@ -502,14 +746,14 @@ export function BeritaSection({
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg"
+                  className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg whitespace-nowrap"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 text-sm font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg"
+                  className="px-4 py-2 text-sm font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg whitespace-nowrap"
                 >
                   {submitting ? 'Menerbitkan...' : 'Terbitkan Berita'}
                 </button>

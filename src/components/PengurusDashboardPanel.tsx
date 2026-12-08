@@ -24,7 +24,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { authFetch } from '../lib/auth';
 import {
   formatDateId,
@@ -129,6 +129,14 @@ const PORTRAIT_PRESETS = [
 
 type CashLineDraft = { id: string; amount: string; description: string };
 
+const DEFAULT_NEWS_CATEGORIES = [
+  'Pengumuman',
+  'Lingkungan',
+  'Keamanan',
+  'Kesehatan',
+  'Sosial',
+];
+
 const makeBlankCashLine = (prefix: string): CashLineDraft => ({
   id: `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
   amount: '',
@@ -205,6 +213,9 @@ export function PengurusDashboardPanel({
   const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
   const [newsTitle, setNewsTitle] = useState('');
   const [newsCategory, setNewsCategory] = useState('Pengumuman');
+  const [customNewsCategories, setCustomNewsCategories] = useState<string[]>([]);
+  const [addingNewsCategory, setAddingNewsCategory] = useState(false);
+  const [newNewsCategoryInput, setNewNewsCategoryInput] = useState('');
   const [newsAuthor, setNewsAuthor] = useState(authUser.displayName || 'Pengurus RT 01 / RW 05');
   const [newsImageUrl, setNewsImageUrl] = useState('');
   const [newsImageSizeKb, setNewsImageSizeKb] = useState<number | null>(null);
@@ -214,6 +225,25 @@ export function PengurusDashboardPanel({
   const [newsSubmitting, setNewsSubmitting] = useState(false);
   const [newsFeedback, setNewsFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDeleteNewsId, setConfirmDeleteNewsId] = useState<string | null>(null);
+
+  const availableNewsCategories = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const pushCategory = (raw: string | undefined) => {
+      const trimmed = (raw || '').trim();
+      if (!trimmed) return;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(trimmed);
+      }
+    };
+    DEFAULT_NEWS_CATEGORIES.forEach(pushCategory);
+    news.forEach((item) => pushCategory(item.category));
+    customNewsCategories.forEach(pushCategory);
+    pushCategory(newsCategory);
+    return list;
+  }, [news, customNewsCategories, newsCategory]);
 
   // Kelola Usulan states (Add, Edit, Status Update, Delete)
   const [propFormMode, setPropFormMode] = useState<'create' | 'edit'>('create');
@@ -739,6 +769,8 @@ export function PengurusDashboardPanel({
     setEditingNewsId(null);
     setNewsTitle('');
     setNewsCategory('Pengumuman');
+    setAddingNewsCategory(false);
+    setNewNewsCategoryInput('');
     setNewsAuthor(authUser.displayName || 'Pengurus RT 01 / RW 05');
     setNewsImageUrl('');
     setNewsImageSizeKb(null);
@@ -750,12 +782,26 @@ export function PengurusDashboardPanel({
     setEditingNewsId(item.id);
     setNewsTitle(item.title);
     setNewsCategory(item.category);
+    setAddingNewsCategory(false);
+    setNewNewsCategoryInput('');
     setNewsAuthor(item.author);
     setNewsImageUrl(item.imageUrl || '');
     setNewsImageSizeKb(null);
     setNewsSummary(item.summary);
     setNewsContent(item.content);
     setNewsFeedback(null);
+  };
+
+  const applyCustomNewsCategory = (rawValue: string): string | null => {
+    const cleaned = rawValue.trim().slice(0, 40);
+    if (!cleaned) return null;
+    setCustomNewsCategories((prev) =>
+      prev.some((c) => c.toLowerCase() === cleaned.toLowerCase()) ? prev : [...prev, cleaned]
+    );
+    setNewsCategory(cleaned);
+    setNewNewsCategoryInput('');
+    setAddingNewsCategory(false);
+    return cleaned;
   };
 
   const handleNewsFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -783,6 +829,8 @@ export function PengurusDashboardPanel({
     setNewsFeedback(null);
     setNewsSubmitting(true);
     try {
+      const resolvedCategory =
+        (addingNewsCategory && applyCustomNewsCategory(newNewsCategoryInput)) || newsCategory;
       const isEdit = Boolean(editingNewsId);
       const url = isEdit ? `/api/news/${editingNewsId}` : '/api/news';
       const method = isEdit ? 'PATCH' : 'POST';
@@ -791,7 +839,7 @@ export function PengurusDashboardPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: newsTitle,
-          category: newsCategory,
+          category: resolvedCategory,
           author: newsAuthor,
           imageUrl: newsImageUrl,
           summary: newsSummary,
@@ -2325,21 +2373,67 @@ export function PengurusDashboardPanel({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Kategori
-                </label>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Kategori
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingNewsCategory((prev) => !prev);
+                      setNewNewsCategoryInput('');
+                    }}
+                    className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+                  >
+                    {addingNewsCategory ? 'Batal' : '+ Tambah Kategori'}
+                  </button>
+                </div>
                 <select
-                  value={newsCategory}
-                  onChange={(e) => setNewsCategory(e.target.value)}
+                  value={addingNewsCategory ? '__custom__' : newsCategory}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') {
+                      setAddingNewsCategory(true);
+                    } else {
+                      setAddingNewsCategory(false);
+                      setNewsCategory(e.target.value);
+                    }
+                  }}
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 >
-                  <option value="Pengumuman">Pengumuman</option>
-                  <option value="Lingkungan">Lingkungan</option>
-                  <option value="Keamanan">Keamanan</option>
-                  <option value="Kesehatan">Kesehatan</option>
-                  <option value="Sosial">Sosial</option>
+                  {availableNewsCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                  <option value="__custom__">+ Tulis Kategori Baru...</option>
                 </select>
+                {addingNewsCategory && (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={newNewsCategoryInput}
+                      onChange={(e) => setNewNewsCategoryInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          applyCustomNewsCategory(newNewsCategoryInput);
+                        }
+                      }}
+                      placeholder="Contoh: Kegiatan PKK / Lomba"
+                      className="min-w-0 flex-1 px-2.5 py-1.5 text-xs border border-emerald-300 rounded-lg bg-emerald-50/40 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => applyCustomNewsCategory(newNewsCategoryInput)}
+                      disabled={!newNewsCategoryInput.trim()}
+                      className="px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-40 rounded-lg whitespace-nowrap shrink-0"
+                    >
+                      Pakai
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div>

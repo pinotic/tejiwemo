@@ -652,6 +652,116 @@ function sanitizeImageInput(raw: string | undefined, maxDataLen = 450_000): stri
   return undefined;
 }
 
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function resolveRequestOrigin(req: express.Request): string {
+  const protoHeader = (req.headers['x-forwarded-proto'] as string | undefined)
+    ?.split(',')[0]
+    ?.trim();
+  const proto = protoHeader || req.protocol || 'https';
+  const host = (req.headers['x-forwarded-host'] as string | undefined)
+    ?.split(',')[0]
+    ?.trim() || req.get('host') || 'localhost:3000';
+  return `${proto}://${host}`;
+}
+
+function resolvePublicAssetPath(rawPath: string): string | null {
+  const normalizedRel = rawPath.replace(/^\/+/, '').replace(/\\/g, '/');
+  if (!normalizedRel || normalizedRel.includes('..')) return null;
+
+  const candidateRoots = [
+    path.resolve(__dirname, 'dist'),
+    path.resolve(__dirname, 'public'),
+    path.resolve(__dirname),
+  ];
+
+  for (const root of candidateRoots) {
+    const resolved = path.resolve(root, normalizedRel);
+    if (!resolved.startsWith(root + path.sep) && resolved !== root) continue;
+    // Only serve files under assets/ or src/assets/ to prevent exposing arbitrary files
+    const relFromBase = path.relative(root, resolved).replace(/\\/g, '/');
+    if (
+      !relFromBase.startsWith('assets/') &&
+      !relFromBase.startsWith('src/assets/')
+    ) {
+      continue;
+    }
+    if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+      return resolved;
+    }
+  }
+  return null;
+}
+
+function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string {
+  const origin = resolveRequestOrigin(req);
+  const beritaId =
+    typeof req.query?.berita === 'string' ? req.query.berita.trim() : '';
+  const newsItem = beritaId
+    ? state.news.find((n) => n.id === beritaId)
+    : undefined;
+
+  const fallbackLogoUrl = `${origin}/assets/aistudio/500309821_1300971965363211_2221899409798109426_n__1__55125c15.png`;
+
+  const title = newsItem
+    ? `${newsItem.title} — ${state.siteSettings.webTitle} ${state.siteSettings.regionCode}`
+    : `${state.siteSettings.webTitle} · ${state.siteSettings.regionIdentity}`;
+  const description = newsItem
+    ? (newsItem.summary || newsItem.content || '').replace(/\s+/g, ' ').trim().slice(0, 180)
+    : `Portal Warga ${state.siteSettings.regionIdentity}: berita warga, kas setiap divisi, form & progress usulan warga, agenda, dan notifikasi real-time.`;
+  const imageUrl = newsItem
+    ? `${origin}/api/news/${encodeURIComponent(newsItem.id)}/image`
+    : fallbackLogoUrl;
+  const ogType = newsItem ? 'article' : 'website';
+  const pageUrl = newsItem
+    ? `${origin}/?berita=${encodeURIComponent(newsItem.id)}`
+    : `${origin}/`;
+
+  const safeTitle = escapeHtmlAttr(title);
+  const safeDesc = escapeHtmlAttr(description);
+  const safeImage = escapeHtmlAttr(imageUrl);
+  const safeImageAlt = escapeHtmlAttr(newsItem ? newsItem.title : state.siteSettings.webTitle);
+  const safeUrl = escapeHtmlAttr(pageUrl);
+
+  let html = rawHtml;
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitle}</title>`);
+  html = html.replace(
+    /<meta\s+name="description"[\s\S]*?\/>/i,
+    () => `<meta name="description" content="${safeDesc}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:title"[\s\S]*?\/>/i,
+    () => `<meta property="og:title" content="${safeTitle}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:description"[\s\S]*?\/>/i,
+    () => `<meta property="og:description" content="${safeDesc}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:type"[\s\S]*?\/>/i,
+    () => `<meta property="og:type" content="${ogType}" />`
+  );
+
+  const extraMeta = [
+    `<meta property="og:url" content="${safeUrl}" />`,
+    `<meta property="og:image" content="${safeImage}" />`,
+    `<meta property="og:image:alt" content="${safeImageAlt}" />`,
+    `<meta name="twitter:title" content="${safeTitle}" />`,
+    `<meta name="twitter:description" content="${safeDesc}" />`,
+    `<meta name="twitter:image" content="${safeImage}" />`,
+  ].join('\n    ');
+
+  html = html.replace(/<\/head>/i, () => `    ${extraMeta}\n  </head>`);
+  return html;
+}
+
 function getOfficialHierarchyRank(position: string): number {
   const pos = position.toLowerCase();
   if (/\bwakil\s+ketua\b/i.test(pos)) return 1;
@@ -4264,6 +4374,51 @@ app.delete('/api/agenda/:id', requirePengurusPermission('tambah_agenda'), (req, 
   res.json({ ok: true, agendaId: id });
 });
 
+app.get('/api/news/:id/image', (req, res) => {
+  const { id } = req.params;
+  const item = state.news.find((n) => n.id === id);
+  if (!item) {
+    res.status(404).json({ error: 'Berita tidak ditemukan.' });
+    return;
+  }
+
+  const rawImg = (item.imageUrl || '').trim();
+  const dataMatch = /^data:(image\/(?:jpeg|jpg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/i.exec(rawImg);
+  if (dataMatch) {
+    const mimeType =
+      dataMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : dataMatch[1].toLowerCase();
+    const buf = Buffer.from(dataMatch[2], 'base64');
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.status(200).send(buf);
+    return;
+  }
+
+  if (/^https?:\/\//i.test(rawImg)) {
+    res.redirect(302, rawImg);
+    return;
+  }
+
+  if (rawImg.startsWith('/')) {
+    const resolved = resolvePublicAssetPath(rawImg);
+    if (resolved) {
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.sendFile(resolved);
+      return;
+    }
+  }
+
+  const fallbackLogo = resolvePublicAssetPath(
+    '/assets/aistudio/500309821_1300971965363211_2221899409798109426_n__1__55125c15.png'
+  );
+  if (fallbackLogo) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.sendFile(fallbackLogo);
+    return;
+  }
+  res.status(404).end();
+});
+
 app.post('/api/news', requirePengurusPermission('buat_berita'), (req, res) => {
   const body = req.body as Partial<{
     title: string;
@@ -4737,12 +4892,32 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+
+    app.get('/', async (req, res, next) => {
+      try {
+        const templatePath = path.join(__dirname, 'index.html');
+        const template = fs.readFileSync(templatePath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, template);
+        const finalHtml = injectNewsOpenGraphHtml(transformed, req);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('/{*splat}', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    app.use(express.static(distPath, { index: false }));
+    app.get('/{*splat}', (req, res) => {
+      const indexPath = path.join(distPath, 'index.html');
+      if (!fs.existsSync(indexPath)) {
+        res.status(404).send('Build frontend belum tersedia.');
+        return;
+      }
+      const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+      const finalHtml = injectNewsOpenGraphHtml(rawHtml, req);
+      res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
     });
   }
 

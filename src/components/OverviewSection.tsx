@@ -6,6 +6,7 @@ import {
   Clock,
   Eye,
   MessageCircle,
+  Newspaper,
   PhoneCall,
   ShieldAlert,
   Wallet,
@@ -23,16 +24,16 @@ import {
   PROPOSAL_STEPS,
 } from '../lib/format';
 import type { RtSnapshotState, UserRole } from '../types';
-import { BeritaSection } from './BeritaSection';
 import { CivicInfographics } from './CivicInfographics';
 import type { NavTab } from './TopBar';
 
 interface OverviewSectionProps {
   state: RtSnapshotState;
-  role: UserRole;
+  role?: UserRole;
   watchedProposalIds: string[];
   onNavigate: (tab: NavTab) => void;
   onOpenBerita: () => void;
+  onSelectNews: (newsId: string) => void;
   onSelectProposal: (proposalId: string) => void;
   onOpenProposalForm: () => void;
 }
@@ -84,10 +85,10 @@ function PortraitAvatar({
 
 export function OverviewSection({
   state,
-  role,
   watchedProposalIds,
   onNavigate,
   onOpenBerita,
+  onSelectNews,
   onSelectProposal,
   onOpenProposalForm,
 }: OverviewSectionProps) {
@@ -167,6 +168,8 @@ export function OverviewSection({
     (p) => p.status === 'Selesai'
   );
   const featuredActivity = state.activities[0];
+  const leadNews = state.news[0];
+  const secondaryNews = state.news.slice(1, 3);
 
   const monthlyTransactions = state.treasury.filter(
     (t) => getMonthKey(t.date) === CURRENT_MONTH
@@ -280,6 +283,139 @@ export function OverviewSection({
           </div>
         </section>
       )}
+
+      {/* Berita Terbaru (di awal halaman) */}
+      <section aria-labelledby="berita-terbaru-heading" className="space-y-4">
+        <div className="flex items-center justify-between gap-4 pb-2 border-b border-slate-200">
+          <div>
+            <h2
+              id="berita-terbaru-heading"
+              className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900"
+            >
+              Berita Terbaru
+            </h2>
+            <p className="text-xs text-slate-500">
+              Kabar lingkungan &amp; pengumuman resmi terkini {state.siteSettings.regionCode}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenBerita}
+            className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap shrink-0"
+          >
+            Semua Berita →
+          </button>
+        </div>
+
+        {!leadNews ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-500">
+            Belum ada berita terbaru yang diterbitkan.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <button
+              type="button"
+              onClick={() => onSelectNews(leadNews.id)}
+              className={`${
+                secondaryNews.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
+              } bg-white border border-slate-200 hover:border-slate-300 rounded-xl overflow-hidden text-left flex flex-col justify-between transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700`}
+            >
+              <div>
+                <div className="aspect-[16/9] bg-slate-100 overflow-hidden">
+                  {leadNews.imageUrl ? (
+                    <img
+                      src={leadNews.imageUrl}
+                      alt={leadNews.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-emerald-50 via-slate-50 to-slate-100 p-4 text-center">
+                      <Newspaper className="w-7 h-7 text-emerald-700 mb-1" aria-hidden="true" />
+                      <span className="text-xs font-medium text-slate-600">
+                        {leadNews.category}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-5">
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <span className="font-semibold text-emerald-800">
+                      {leadNews.category}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatDateId(leadNews.publishedAt.slice(0, 10))}</span>
+                  </div>
+                  <h3 className="mt-1.5 font-display text-lg sm:text-xl font-bold text-slate-900 leading-snug line-clamp-2 [text-wrap:balance]">
+                    {leadNews.title}
+                  </h3>
+                  <p className="mt-2 text-xs sm:text-sm text-slate-600 line-clamp-2 leading-relaxed">
+                    {leadNews.summary}
+                  </p>
+                </div>
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-500 truncate">{leadNews.author}</span>
+                <span className="font-semibold text-emerald-800 whitespace-nowrap shrink-0">
+                  Baca Selengkapnya →
+                </span>
+              </div>
+            </button>
+
+            {secondaryNews.length > 0 && (
+              <div className="lg:col-span-5 flex flex-col gap-4">
+                {secondaryNews.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectNews(item.id)}
+                    className="flex-1 bg-white border border-slate-200 hover:border-slate-300 rounded-xl p-4 flex items-start gap-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    <div className="w-24 sm:w-28 aspect-[4/3] rounded-lg bg-slate-100 overflow-hidden shrink-0 border border-slate-100">
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-emerald-50 text-emerald-700">
+                          <Newspaper className="w-5 h-5" aria-hidden="true" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 flex flex-col justify-between h-full">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                          <span className="font-semibold text-emerald-800 truncate">
+                            {item.category}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="whitespace-nowrap">
+                            {formatDateId(item.publishedAt.slice(0, 10))}
+                          </span>
+                        </div>
+                        <h3 className="mt-1 font-display text-sm font-bold text-slate-900 leading-snug line-clamp-2">
+                          {item.title}
+                        </h3>
+                        <p className="mt-1 text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                          {item.summary}
+                        </p>
+                      </div>
+                      <span className="mt-2 text-xs font-semibold text-emerald-800 whitespace-nowrap">
+                        Baca →
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Jajaran Pengurus RT 01 / RW 05 (Slide / Carousel) */}
       <section aria-labelledby="jajaran-pengurus-heading" className="space-y-4">
@@ -530,18 +666,6 @@ export function OverviewSection({
             <div className="p-6 text-sm text-slate-500">Belum ada kegiatan.</div>
           )}
         </div>
-      </section>
-
-      {/* Berita RT Terbaru */}
-      <section aria-label={`Berita ${state.siteSettings.regionCode} Terbaru`}>
-        <BeritaSection
-          news={state.news}
-          role={role}
-          compact
-          regionCode={state.siteSettings.regionCode}
-          locationName={state.siteSettings.locationName}
-          onViewAll={onOpenBerita}
-        />
       </section>
     </div>
   );

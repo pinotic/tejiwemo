@@ -54,6 +54,7 @@ export default function App() {
   const [proposalFormOpen, setProposalFormOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
+  const [selectedNewsId, setSelectedNewsId] = useState<string | null>(null);
   const [manualAlertId, setManualAlertId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -86,11 +87,17 @@ export default function App() {
       const params = new URLSearchParams(searchString);
       const tabParam = params.get('tab');
       const proposalParam = params.get('proposalId');
+      const beritaParam = params.get('berita');
       const alertParam = params.get('alertId');
       const validTabs: NavTab[] = ['ringkasan', 'berita', 'kas', 'notulen', 'usulan', 'agenda'];
       if (tabParam && validTabs.includes(tabParam as NavTab)) {
         setPortalRoute('warga');
         setActiveTab(tabParam as NavTab);
+      }
+      if (beritaParam) {
+        setPortalRoute('warga');
+        setActiveTab('berita');
+        setSelectedNewsId(beritaParam);
       }
       if (proposalParam) {
         setPortalRoute('warga');
@@ -297,6 +304,7 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={(tab) => {
           setNotificationsOpen(false);
+          if (tab !== 'berita') setSelectedNewsId(null);
           setActiveTab(tab);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
@@ -360,6 +368,13 @@ export default function App() {
                 watchedProposalIds={watchedProposalIds}
                 onNavigate={setActiveTab}
                 onOpenBerita={() => {
+                  setSelectedNewsId(null);
+                  setActiveTab('berita');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onSelectNews={(newsId) => {
+                  navigatePortal('warga');
+                  setSelectedNewsId(newsId);
                   setActiveTab('berita');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
@@ -378,6 +393,8 @@ export default function App() {
                 role="warga"
                 regionCode={state.siteSettings.regionCode}
                 locationName={state.siteSettings.locationName}
+                selectedNewsId={selectedNewsId}
+                onSelectNewsId={setSelectedNewsId}
               />
             )}
 
@@ -458,6 +475,7 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={(tab) => {
           setNotificationsOpen(false);
+          if (tab !== 'berita') setSelectedNewsId(null);
           setActiveTab(tab);
         }}
         onOpenProposalForm={() => {
