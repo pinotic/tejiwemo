@@ -2,6 +2,12 @@ import { CheckCircle2, Globe, MapPin, Phone, Type } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { authFetch } from '../lib/auth';
 import type { SiteSettings } from '../types';
+import {
+  InstagramIcon,
+  SocialLinksBar,
+  TikTokIcon,
+  YouTubeIcon,
+} from './SocialLinksBar';
 
 interface SuperadminSiteSettingsPanelProps {
   siteSettings: SiteSettings;
@@ -20,6 +26,9 @@ export function SuperadminSiteSettingsPanel({
   const [hotlineLabel, setHotlineLabel] = useState(
     siteSettings.hotlineLabel || 'Satgas Anti Bullying dan Kekerasan'
   );
+  const [instagramUrl, setInstagramUrl] = useState(siteSettings.instagramUrl ?? '');
+  const [tiktokUrl, setTiktokUrl] = useState(siteSettings.tiktokUrl ?? '');
+  const [youtubeUrl, setYoutubeUrl] = useState(siteSettings.youtubeUrl ?? '');
   const [syncHeroEyebrow, setSyncHeroEyebrow] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
@@ -33,6 +42,9 @@ export function SuperadminSiteSettingsPanel({
     setLocationName(siteSettings.locationName);
     setHotlineNumber(siteSettings.hotlineNumber || '085536362553');
     setHotlineLabel(siteSettings.hotlineLabel || 'Satgas Anti Bullying dan Kekerasan');
+    setInstagramUrl(siteSettings.instagramUrl ?? '');
+    setTiktokUrl(siteSettings.tiktokUrl ?? '');
+    setYoutubeUrl(siteSettings.youtubeUrl ?? '');
   }, [siteSettings]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -50,6 +62,9 @@ export function SuperadminSiteSettingsPanel({
           locationName,
           hotlineNumber,
           hotlineLabel,
+          instagramUrl,
+          tiktokUrl,
+          youtubeUrl,
           syncHeroEyebrow,
         }),
       });
@@ -244,6 +259,82 @@ export function SuperadminSiteSettingsPanel({
             </div>
           </div>
 
+          <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">
+                Link Media Sosial (Instagram, TikTok &amp; YouTube)
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Kosongkan kolom jika ikon media sosial tertentu tidak ingin ditampilkan di portal.
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <div>
+                <label
+                  htmlFor="site-instagram-url"
+                  className="block text-[11px] font-medium text-slate-700 mb-1"
+                >
+                  Link Instagram
+                </label>
+                <div className="relative">
+                  <InstagramIcon className="w-4 h-4 text-pink-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="site-instagram-url"
+                    type="text"
+                    maxLength={300}
+                    value={instagramUrl}
+                    onChange={(e) => setInstagramUrl(e.target.value)}
+                    placeholder="https://www.instagram.com/akun_rt"
+                    className="w-full pl-9 pr-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="site-tiktok-url"
+                  className="block text-[11px] font-medium text-slate-700 mb-1"
+                >
+                  Link TikTok
+                </label>
+                <div className="relative">
+                  <TikTokIcon className="w-4 h-4 text-slate-900 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="site-tiktok-url"
+                    type="text"
+                    maxLength={300}
+                    value={tiktokUrl}
+                    onChange={(e) => setTiktokUrl(e.target.value)}
+                    placeholder="https://www.tiktok.com/@akun_rt"
+                    className="w-full pl-9 pr-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="site-youtube-url"
+                  className="block text-[11px] font-medium text-slate-700 mb-1"
+                >
+                  Link YouTube
+                </label>
+                <div className="relative">
+                  <YouTubeIcon className="w-4 h-4 text-red-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="site-youtube-url"
+                    type="text"
+                    maxLength={300}
+                    value={youtubeUrl}
+                    onChange={(e) => setYoutubeUrl(e.target.value)}
+                    placeholder="https://www.youtube.com/@channel_rt"
+                    className="w-full pl-9 pr-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
           <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
             <input
               type="checkbox"
@@ -289,7 +380,7 @@ export function SuperadminSiteSettingsPanel({
                 {regionIdentity.trim() || 'RT 01/ RW 05 Dinoyo - Malang'}
               </span>
             </div>
-            <div className="px-4 py-3 bg-white space-y-1 text-xs text-slate-600">
+            <div className="px-4 py-3 bg-white space-y-2 text-xs text-slate-600">
               <div className="font-semibold text-slate-800">
                 Berita {regionCode.trim() || 'RT 01 / RW 05'}
               </div>
@@ -297,10 +388,15 @@ export function SuperadminSiteSettingsPanel({
                 {hotlineLabel.trim() || 'Satgas Anti Bullying dan Kekerasan'}:{' '}
                 {hotlineNumber.trim() || '085536362553'}
               </div>
-              <div className="text-[11px] text-slate-500">
-                Footer: {webTitle.trim() || 'Portal Warga'} ·{' '}
-                {regionIdentity.trim() || 'RT 01/ RW 05 Dinoyo - Malang'} ·{' '}
-                {locationName.trim() || 'Balai Warga Kelurahan Dinoyo'}
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="text-[11px] text-slate-500 truncate">
+                  Footer: {webTitle.trim() || 'Portal Warga'} ·{' '}
+                  {locationName.trim() || 'Balai Warga'}
+                </div>
+                <SocialLinksBar
+                  siteSettings={{ instagramUrl, tiktokUrl, youtubeUrl }}
+                  size="sm"
+                />
               </div>
             </div>
           </div>

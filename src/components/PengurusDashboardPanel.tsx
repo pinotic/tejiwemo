@@ -60,6 +60,7 @@ import type {
 import { PengurusAlertPanel } from './PengurusAlertPanel';
 import { PengurusNotulenPanel } from './PengurusNotulenPanel';
 import { PengurusSuratUndanganPanel } from './PengurusSuratUndanganPanel';
+import { InstagramIcon, TikTokIcon, YouTubeIcon } from './SocialLinksBar';
 import { SuperadminSiteSettingsPanel } from './SuperadminSiteSettingsPanel';
 import { SuperadminUsersPanel } from './SuperadminUsersPanel';
 
@@ -250,6 +251,21 @@ export function PengurusDashboardPanel({
     setHeroPrimaryCta(hero.primaryCtaLabel);
     setHeroSecondaryCta(hero.secondaryCtaLabel);
   }, [hero]);
+
+  // Edit Social Links states (inside Edit Hero panel for pengurus & superadmin)
+  const [socialIgUrl, setSocialIgUrl] = useState(siteSettings.instagramUrl ?? '');
+  const [socialTtUrl, setSocialTtUrl] = useState(siteSettings.tiktokUrl ?? '');
+  const [socialYtUrl, setSocialYtUrl] = useState(siteSettings.youtubeUrl ?? '');
+  const [socialSaving, setSocialSaving] = useState(false);
+  const [socialFeedback, setSocialFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
+    null
+  );
+
+  useEffect(() => {
+    setSocialIgUrl(siteSettings.instagramUrl ?? '');
+    setSocialTtUrl(siteSettings.tiktokUrl ?? '');
+    setSocialYtUrl(siteSettings.youtubeUrl ?? '');
+  }, [siteSettings.instagramUrl, siteSettings.tiktokUrl, siteSettings.youtubeUrl]);
 
   // Edit Jajaran Pengurus states
   const [editingOfficialId, setEditingOfficialId] = useState<string | null>(null);
@@ -987,6 +1003,36 @@ export function PengurusDashboardPanel({
       });
     } finally {
       setHeroSubmitting(false);
+    }
+  };
+
+  const handleSaveSocialLinks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSocialFeedback(null);
+    setSocialSaving(true);
+    try {
+      const res = await authFetch('/api/site-settings/social', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instagramUrl: socialIgUrl,
+          tiktokUrl: socialTtUrl,
+          youtubeUrl: socialYtUrl,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan tautan media sosial.');
+      setSocialFeedback({
+        kind: 'ok',
+        text: 'Link Instagram, TikTok, dan YouTube berhasil diperbarui ke portal.',
+      });
+    } catch (err) {
+      setSocialFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan tautan.',
+      });
+    } finally {
+      setSocialSaving(false);
     }
   };
 
@@ -3041,6 +3087,102 @@ export function PengurusDashboardPanel({
             >
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{heroSubmitting ? 'Menyimpan...' : 'Simpan Perubahan Hero'}</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {activeTool === 'edit_hero' && userHasPermission(authUser, 'edit_hero') && (
+        <form
+          onSubmit={handleSaveSocialLinks}
+          className="p-5 sm:p-6 border-t border-slate-200 bg-slate-50/60 space-y-4"
+        >
+          <div>
+            <div className="text-sm font-semibold text-slate-900">
+              Link Media Sosial Portal (Instagram, TikTok &amp; YouTube)
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Ikon ditampilkan di toolbar &amp; footer laman warga. Kosongkan kolom jika ingin
+              menyembunyikan ikon tertentu.
+            </p>
+          </div>
+
+          {socialFeedback && (
+            <div
+              className={`p-3 text-xs rounded-lg border flex items-center gap-2 ${
+                socialFeedback.kind === 'ok'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-red-50 border-red-200 text-red-800'
+              }`}
+            >
+              {socialFeedback.kind === 'ok' && (
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{socialFeedback.text}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Link Instagram
+              </label>
+              <div className="relative">
+                <InstagramIcon className="w-4 h-4 text-pink-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={socialIgUrl}
+                  onChange={(e) => setSocialIgUrl(e.target.value)}
+                  placeholder="https://www.instagram.com/..."
+                  className="w-full pl-9 pr-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Link TikTok
+              </label>
+              <div className="relative">
+                <TikTokIcon className="w-4 h-4 text-slate-900 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={socialTtUrl}
+                  onChange={(e) => setSocialTtUrl(e.target.value)}
+                  placeholder="https://www.tiktok.com/..."
+                  className="w-full pl-9 pr-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Link YouTube
+              </label>
+              <div className="relative">
+                <YouTubeIcon className="w-4 h-4 text-red-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={socialYtUrl}
+                  onChange={(e) => setSocialYtUrl(e.target.value)}
+                  placeholder="https://www.youtube.com/..."
+                  className="w-full pl-9 pr-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={socialSaving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg transition-colors"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{socialSaving ? 'Menyimpan...' : 'Simpan Link Media Sosial'}</span>
             </button>
           </div>
         </form>

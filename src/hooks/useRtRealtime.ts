@@ -17,6 +17,9 @@ const EMPTY_STATE: RtSnapshotState = {
     locationName: 'Balai Warga Kelurahan Dinoyo',
     hotlineNumber: '085536362553',
     hotlineLabel: 'Satgas Anti Bullying dan Kekerasan',
+    instagramUrl: 'https://www.instagram.com/',
+    tiktokUrl: 'https://www.tiktok.com/',
+    youtubeUrl: 'https://www.youtube.com/',
   },
   hero: {
     eyebrow: 'RT 01 / RW 05 · Kelurahan Dinoyo',

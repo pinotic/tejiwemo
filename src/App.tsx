@@ -10,6 +10,7 @@ import { OverviewSection } from './components/OverviewSection';
 import { PengurusLoginPage } from './components/PengurusLoginPage';
 import { PengurusPortalPage } from './components/PengurusPortalPage';
 import { ProposalFormModal } from './components/ProposalFormModal';
+import { SocialLinksBar } from './components/SocialLinksBar';
 import { type NavTab, TopBar } from './components/TopBar';
 import { ActiveAlertBanner, UrgentAlertModal } from './components/UrgentAlertOverlay';
 import { UsulanWargaSection } from './components/UsulanWargaSection';
@@ -309,6 +310,9 @@ export default function App() {
         regionIdentity={state.siteSettings.regionIdentity}
         hotlineNumber={state.siteSettings.hotlineNumber}
         hotlineLabel={state.siteSettings.hotlineLabel}
+        instagramUrl={state.siteSettings.instagramUrl}
+        tiktokUrl={state.siteSettings.tiktokUrl}
+        youtubeUrl={state.siteSettings.youtubeUrl}
         authUser={authUser}
         onOpenPengurusPortal={() => {
           setNotificationsOpen(false);
@@ -433,15 +437,18 @@ export default function App() {
               · {state.siteSettings.locationName}
             </div>
           </div>
-          <div className="inline-flex items-center gap-2 text-[11px] text-slate-400 shrink-0">
-            <span>© {new Date().getFullYear()}</span>
-            <span aria-hidden="true">·</span>
-            <span>Rights by</span>
-            <img
-              src="/assets/aistudio/Tejiwemo_black_e3801211.png"
-              alt="Tejiwemo"
-              className="h-3.5 w-auto object-contain opacity-85"
-            />
+          <div className="flex flex-wrap items-center gap-4 shrink-0">
+            <SocialLinksBar siteSettings={state.siteSettings} size="sm" />
+            <div className="inline-flex items-center gap-2 text-[11px] text-slate-400 shrink-0">
+              <span>© {new Date().getFullYear()}</span>
+              <span aria-hidden="true">·</span>
+              <span>Rights by</span>
+              <img
+                src="/assets/aistudio/Tejiwemo_black_e3801211.png"
+                alt="Tejiwemo"
+                className="h-3.5 w-auto object-contain opacity-85"
+              />
+            </div>
           </div>
         </div>
       </footer>

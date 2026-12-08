@@ -11,11 +11,15 @@ import {
 import type { ConnectionState } from '../hooks/useRtRealtime';
 import { buildPhoneLinks } from '../lib/format';
 import type { AuthUser } from '../types';
+import { SocialLinksBar } from './SocialLinksBar';
 
 interface WorkspaceToolbarProps {
   regionIdentity?: string;
   hotlineNumber?: string;
   hotlineLabel?: string;
+  instagramUrl?: string;
+  tiktokUrl?: string;
+  youtubeUrl?: string;
   authUser: AuthUser | null;
   onOpenPengurusPortal: () => void;
   unreadCount: number;
@@ -27,6 +31,9 @@ export function WorkspaceToolbar({
   regionIdentity = 'RT 01 / RW 05 · Kelurahan Dinoyo',
   hotlineNumber,
   hotlineLabel = 'Satgas Anti Bullying dan Kekerasan',
+  instagramUrl,
+  tiktokUrl,
+  youtubeUrl,
   authUser,
   onOpenPengurusPortal,
   unreadCount,
@@ -39,7 +46,7 @@ export function WorkspaceToolbar({
   return (
     <div className="bg-white border-b border-slate-200">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-        {/* Civic Region & Real-Time WebSocket Connection Telemetry */}
+        {/* Civic Region, Real-Time WebSocket Connection & Social Links */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
           <span className="font-medium text-slate-800">{regionIdentity}</span>
           <span aria-hidden="true" className="text-slate-300">
@@ -64,6 +71,11 @@ export function WorkspaceToolbar({
               </>
             )}
           </span>
+          <SocialLinksBar
+            siteSettings={{ instagramUrl, tiktokUrl, youtubeUrl }}
+            size="sm"
+            className="hidden md:inline-flex ml-1"
+          />
         </div>
 
         {/* Citizen Actions: Red Hotline Button + Notification Bell + Pengurus Key */}

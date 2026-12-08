@@ -677,6 +677,9 @@ function createSeedState(): RtSnapshotState {
       locationName: 'Balai Warga Kelurahan Dinoyo',
       hotlineNumber: '085536362553',
       hotlineLabel: 'Satgas Anti Bullying dan Kekerasan',
+      instagramUrl: 'https://www.instagram.com/',
+      tiktokUrl: 'https://www.tiktok.com/',
+      youtubeUrl: 'https://www.youtube.com/',
     },
     hero: {
       eyebrow: 'RT 01 / RW 05 · Kelurahan Dinoyo',
@@ -1567,6 +1570,27 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
       parsed.siteSettings = {
         ...parsed.siteSettings,
         hotlineLabel: seedRef.siteSettings.hotlineLabel,
+      };
+      mutated = true;
+    }
+    if (typeof parsed.siteSettings.instagramUrl !== 'string') {
+      parsed.siteSettings = {
+        ...parsed.siteSettings,
+        instagramUrl: seedRef.siteSettings.instagramUrl,
+      };
+      mutated = true;
+    }
+    if (typeof parsed.siteSettings.tiktokUrl !== 'string') {
+      parsed.siteSettings = {
+        ...parsed.siteSettings,
+        tiktokUrl: seedRef.siteSettings.tiktokUrl,
+      };
+      mutated = true;
+    }
+    if (typeof parsed.siteSettings.youtubeUrl !== 'string') {
+      parsed.siteSettings = {
+        ...parsed.siteSettings,
+        youtubeUrl: seedRef.siteSettings.youtubeUrl,
       };
       mutated = true;
     }
@@ -2765,6 +2789,27 @@ function sanitizeHotlineLabel(raw: string | undefined): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, 70);
 }
 
+function sanitizeSocialUrl(raw: string | undefined): { valid: boolean; value: string } {
+  if (typeof raw !== 'string') return { valid: true, value: '' };
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: true, value: '' };
+  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      !parsed.hostname.includes('.')
+    ) {
+      return { valid: false, value: '' };
+    }
+    return { valid: true, value: parsed.toString().slice(0, 300) };
+  } catch {
+    return { valid: false, value: '' };
+  }
+}
+
 const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
   const body = (req.body || {}) as Partial<SiteSettings> & { syncHeroEyebrow?: boolean };
   const webTitle = (body.webTitle ?? state.siteSettings.webTitle).trim();
@@ -2780,12 +2825,31 @@ const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
       ? sanitizeHotlineLabel(body.hotlineLabel)
       : state.siteSettings.hotlineLabel ?? 'Satgas Anti Bullying dan Kekerasan';
 
+  const igParsed =
+    body.instagramUrl !== undefined
+      ? sanitizeSocialUrl(body.instagramUrl)
+      : { valid: true, value: state.siteSettings.instagramUrl ?? '' };
+  const ttParsed =
+    body.tiktokUrl !== undefined
+      ? sanitizeSocialUrl(body.tiktokUrl)
+      : { valid: true, value: state.siteSettings.tiktokUrl ?? '' };
+  const ytParsed =
+    body.youtubeUrl !== undefined
+      ? sanitizeSocialUrl(body.youtubeUrl)
+      : { valid: true, value: state.siteSettings.youtubeUrl ?? '' };
+
   if (!webTitle || !regionIdentity) {
     res.status(400).json({ error: 'Judul web dan tulisan identitas wilayah wajib diisi.' });
     return;
   }
   if (!hotlineLabel) {
     res.status(400).json({ error: 'Tulisan / nama layanan Satgas wajib diisi.' });
+    return;
+  }
+  if (!igParsed.valid || !ttParsed.valid || !ytParsed.valid) {
+    res.status(400).json({
+      error: 'Link Instagram, TikTok, dan YouTube harus berupa URL yang valid (https://...).',
+    });
     return;
   }
 
@@ -2796,6 +2860,9 @@ const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
     locationName: (locationName || 'Balai Warga Kelurahan Dinoyo').slice(0, 90),
     hotlineNumber,
     hotlineLabel,
+    instagramUrl: igParsed.value,
+    tiktokUrl: ttParsed.value,
+    youtubeUrl: ytParsed.value,
   };
 
   state.siteSettings = nextSettings;
@@ -2824,6 +2891,52 @@ const handleUpdateSiteSettings: express.RequestHandler = (req, res) => {
 
 app.patch('/api/site-settings', requireSuperadmin, handleUpdateSiteSettings);
 app.put('/api/site-settings', requireSuperadmin, handleUpdateSiteSettings);
+
+app.patch('/api/site-settings/social', requirePengurusPermission('edit_hero'), (req, res) => {
+  const body = (req.body || {}) as Partial<{
+    instagramUrl: string;
+    tiktokUrl: string;
+    youtubeUrl: string;
+  }>;
+
+  const igParsed =
+    body.instagramUrl !== undefined
+      ? sanitizeSocialUrl(body.instagramUrl)
+      : { valid: true, value: state.siteSettings.instagramUrl ?? '' };
+  const ttParsed =
+    body.tiktokUrl !== undefined
+      ? sanitizeSocialUrl(body.tiktokUrl)
+      : { valid: true, value: state.siteSettings.tiktokUrl ?? '' };
+  const ytParsed =
+    body.youtubeUrl !== undefined
+      ? sanitizeSocialUrl(body.youtubeUrl)
+      : { valid: true, value: state.siteSettings.youtubeUrl ?? '' };
+
+  if (!igParsed.valid || !ttParsed.valid || !ytParsed.valid) {
+    res.status(400).json({
+      error: 'Link Instagram, TikTok, dan YouTube harus berupa URL yang valid (https://...).',
+    });
+    return;
+  }
+
+  const nextSettings: SiteSettings = {
+    ...state.siteSettings,
+    instagramUrl: igParsed.value,
+    tiktokUrl: ttParsed.value,
+    youtubeUrl: ytParsed.value,
+  };
+  state.siteSettings = nextSettings;
+  saveState(state);
+
+  broadcastEvent({
+    type: 'site:updated',
+    payload: {
+      siteSettings: nextSettings,
+    },
+  });
+
+  res.json({ siteSettings: nextSettings });
+});
 
 app.patch('/api/site-settings/hotline', requirePengurusPermission('alert_prioritas'), (req, res) => {
   const body = (req.body || {}) as Partial<{ hotlineNumber: string; hotlineLabel: string }>;

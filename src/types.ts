@@ -203,6 +203,9 @@ export interface SiteSettings {
   locationName: string;
   hotlineNumber?: string;
   hotlineLabel?: string;
+  instagramUrl?: string;
+  tiktokUrl?: string;
+  youtubeUrl?: string;
 }
 
 export type OfficialsSortMode = 'auto' | 'manual';
