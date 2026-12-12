@@ -175,6 +175,7 @@ export function PengurusDashboardPanel({
   const [txSubmitting, setTxSubmitting] = useState(false);
   const [txFeedback, setTxFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDeleteReportId, setConfirmDeleteReportId] = useState<string | null>(null);
+  const [confirmDeleteKasLineId, setConfirmDeleteKasLineId] = useState<string | null>(null);
 
   // Add / Edit / Reorder Division states
   const [editingDivId, setEditingDivId] = useState<string | null>(null);
@@ -527,6 +528,26 @@ export function PengurusDashboardPanel({
       setTxFeedback({
         kind: 'err',
         text: err instanceof Error ? err.message : 'Gagal menghapus laporan kas',
+      });
+    }
+  };
+
+  const handleDeleteKasLine = async (txId: string) => {
+    try {
+      const res = await authFetch(`/api/treasury/${txId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        throw new Error(data.error || 'Gagal menghapus rincian kas');
+      }
+      setConfirmDeleteKasLineId(null);
+      setTxFeedback({
+        kind: 'ok',
+        text: 'Item rincian kas dihapus dan saldo akhir dihitung ulang otomatis.',
+      });
+    } catch (err) {
+      setTxFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal menghapus rincian kas',
       });
     }
   };
@@ -1497,18 +1518,20 @@ export function PengurusDashboardPanel({
                       />
                     </div>
                     <div className="sm:col-span-1 flex justify-end">
-                      {repIncomes.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRepIncomes((prev) => prev.filter((item) => item.id !== row.id))
-                          }
-                          aria-label={`Hapus baris pemasukan ${idx + 1}`}
-                          className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRepIncomes((prev) =>
+                            prev.length > 1
+                              ? prev.filter((item) => item.id !== row.id)
+                              : [makeBlankCashLine('in')]
+                          )
+                        }
+                        aria-label={`Hapus baris pemasukan ${idx + 1}`}
+                        className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -1572,18 +1595,20 @@ export function PengurusDashboardPanel({
                       />
                     </div>
                     <div className="sm:col-span-1 flex justify-end">
-                      {repExpenses.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRepExpenses((prev) => prev.filter((item) => item.id !== row.id))
-                          }
-                          aria-label={`Hapus baris pengeluaran ${idx + 1}`}
-                          className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRepExpenses((prev) =>
+                            prev.length > 1
+                              ? prev.filter((item) => item.id !== row.id)
+                              : [makeBlankCashLine('out')]
+                          )
+                        }
+                        aria-label={`Hapus baris pengeluaran ${idx + 1}`}
+                        className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -1784,22 +1809,88 @@ export function PengurusDashboardPanel({
 
                       {(rep.incomes.length > 0 || rep.expenses.length > 0) && (
                         <div className="text-[11px] text-slate-600 space-y-1 pt-1.5 border-t border-slate-100">
-                          {rep.incomes.map((line) => (
-                            <div key={line.id} className="flex justify-between gap-2">
-                              <span className="truncate">+ {line.description}</span>
-                              <span className="font-mono text-emerald-800 tabular-nums shrink-0">
-                                {formatRupiah(line.amount)}
-                              </span>
-                            </div>
-                          ))}
-                          {rep.expenses.map((line) => (
-                            <div key={line.id} className="flex justify-between gap-2">
-                              <span className="truncate">- {line.description}</span>
-                              <span className="font-mono text-slate-700 tabular-nums shrink-0">
-                                {formatRupiah(line.amount)}
-                              </span>
-                            </div>
-                          ))}
+                          {rep.incomes.map((line, idx) => {
+                            const txId = `${rep.id}-in-${line.id || idx + 1}`;
+                            const confirmingLine = confirmDeleteKasLineId === txId;
+                            return (
+                              <div key={line.id || idx} className="flex items-center justify-between gap-2">
+                                <span className="truncate">+ {line.description}</span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className="font-mono text-emerald-800 tabular-nums">
+                                    {formatRupiah(line.amount)}
+                                  </span>
+                                  {confirmingLine ? (
+                                    <span className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteKasLine(txId)}
+                                        className="px-1.5 py-0.5 text-[10px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                                      >
+                                        Hapus
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteKasLineId(null)}
+                                        className="px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-100 rounded"
+                                      >
+                                        Batal
+                                      </button>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteKasLineId(txId)}
+                                      aria-label={`Hapus pemasukan ${line.description}`}
+                                      className="p-1 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
+                                    >
+                                      <Trash2 className="w-3 h-3" aria-hidden="true" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                          {rep.expenses.map((line, idx) => {
+                            const txId = `${rep.id}-out-${line.id || idx + 1}`;
+                            const confirmingLine = confirmDeleteKasLineId === txId;
+                            return (
+                              <div key={line.id || idx} className="flex items-center justify-between gap-2">
+                                <span className="truncate">- {line.description}</span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className="font-mono text-slate-700 tabular-nums">
+                                    {formatRupiah(line.amount)}
+                                  </span>
+                                  {confirmingLine ? (
+                                    <span className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteKasLine(txId)}
+                                        className="px-1.5 py-0.5 text-[10px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                                      >
+                                        Hapus
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteKasLineId(null)}
+                                        className="px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-100 rounded"
+                                      >
+                                        Batal
+                                      </button>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteKasLineId(txId)}
+                                      aria-label={`Hapus pengeluaran ${line.description}`}
+                                      className="p-1 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
+                                    >
+                                      <Trash2 className="w-3 h-3" aria-hidden="true" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
 
@@ -1811,6 +1902,69 @@ export function PengurusDashboardPanel({
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {treasury.some(
+              (t) => !t.reportId && (txFilterDiv === 'all' || t.divisionId === txFilterDiv)
+            ) && (
+              <div className="pt-3 border-t border-slate-200 space-y-2">
+                <div className="text-xs font-semibold text-slate-800">
+                  Mutasi Kas Non-Laporan
+                </div>
+                <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                  {treasury
+                    .filter(
+                      (t) => !t.reportId && (txFilterDiv === 'all' || t.divisionId === txFilterDiv)
+                    )
+                    .map((trx) => {
+                      const confirmingTx = confirmDeleteKasLineId === trx.id;
+                      return (
+                        <div
+                          key={trx.id}
+                          className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-medium text-slate-800 truncate">
+                              {trx.description}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono">
+                              {getDivisionShortLabel(trx.divisionId, divisions)} · {formatDateId(trx.date)} ·{' '}
+                              {trx.type === 'pemasukan' ? '+' : '-'}
+                              {formatRupiah(trx.amount)}
+                            </div>
+                          </div>
+                          {confirmingTx ? (
+                            <span className="inline-flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteKasLine(trx.id)}
+                                className="px-2 py-1 text-[10px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                              >
+                                Hapus
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteKasLineId(null)}
+                                className="px-2 py-1 text-[10px] text-slate-600 hover:bg-slate-100 rounded"
+                              >
+                                Batal
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteKasLineId(trx.id)}
+                              aria-label={`Hapus mutasi ${trx.description}`}
+                              className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
               </div>
             )}
           </div>

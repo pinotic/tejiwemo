@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { authFetch } from '../lib/auth';
 import {
   formatDateId,
   formatMonthId,
@@ -78,15 +79,38 @@ export function KasDivisiSection({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(null);
+  const [confirmDeleteReportId, setConfirmDeleteReportId] = useState<string | null>(null);
+  const [confirmDeleteLineKey, setConfirmDeleteLineKey] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const handleDeleteTransaction = async (txId: string) => {
+    setDeleteError(null);
     try {
-      const res = await fetch(`/api/treasury/${txId}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/treasury/${txId}`, { method: 'DELETE' });
       if (res.ok) {
         setConfirmDeleteTxId(null);
+        setConfirmDeleteLineKey(null);
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setDeleteError(data.error || 'Gagal menghapus transaksi kas.');
       }
     } catch {
-      // ignore
+      setDeleteError('Gagal terhubung ke server saat menghapus transaksi.');
+    }
+  };
+
+  const handleDeleteReport = async (reportId: string) => {
+    setDeleteError(null);
+    try {
+      const res = await authFetch(`/api/kas-reports/${reportId}`, { method: 'DELETE' });
+      if (res.ok) {
+        setConfirmDeleteReportId(null);
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setDeleteError(data.error || 'Gagal menghapus laporan kas divisi.');
+      }
+    } catch {
+      setDeleteError('Gagal terhubung ke server saat menghapus laporan kas.');
     }
   };
 
@@ -205,7 +229,7 @@ export function KasDivisiSection({
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/treasury', {
+      const res = await authFetch('/api/treasury', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -374,10 +398,17 @@ export function KasDivisiSection({
             </span>
           </div>
 
+          {deleteError && (
+            <div className="p-3 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg">
+              {deleteError}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredReports.map((rep) => {
               const sumIn = rep.incomes.reduce((s, l) => s + l.amount, 0);
               const sumOut = rep.expenses.reduce((s, l) => s + l.amount, 0);
+              const confirmingReport = confirmDeleteReportId === rep.id;
 
               return (
                 <article
@@ -394,11 +425,43 @@ export function KasDivisiSection({
                           Tanggal: {formatDateId(rep.date)} · {rep.referenceCode}
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-[11px] text-slate-500">Saldo akhir</div>
-                        <div className="font-mono text-base font-bold text-emerald-900 tabular-nums">
-                          {formatRupiah(rep.closingBalance)}
+                      <div className="flex items-start gap-2.5 shrink-0">
+                        <div className="text-right">
+                          <div className="text-[11px] text-slate-500">Saldo akhir</div>
+                          <div className="font-mono text-base font-bold text-emerald-900 tabular-nums">
+                            {formatRupiah(rep.closingBalance)}
+                          </div>
                         </div>
+                        {role === 'pengurus' && (
+                          confirmingReport ? (
+                            <div className="flex items-center gap-1 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteReport(rep.id)}
+                                className="px-2 py-1 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                              >
+                                Hapus
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteReportId(null)}
+                                className="px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-100 rounded"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteReportId(rep.id)}
+                              aria-label={`Hapus laporan kas ${getDivisionShortLabel(rep.divisionId, divisions)} ${formatMonthId(rep.monthKey)}`}
+                              title="Hapus laporan kas divisi ini"
+                              className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )
+                        )}
                       </div>
                     </div>
 
@@ -419,17 +482,52 @@ export function KasDivisiSection({
                         <div className="text-xs text-slate-400">Tidak ada pemasukan.</div>
                       ) : (
                         <ul className="divide-y divide-slate-100 border border-slate-100 rounded-lg">
-                          {rep.incomes.map((line) => (
-                            <li
-                              key={line.id}
-                              className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
-                            >
-                              <span className="text-slate-700">{line.description}</span>
-                              <span className="font-mono font-medium text-emerald-800 tabular-nums shrink-0">
-                                +{formatRupiah(line.amount)}
-                              </span>
-                            </li>
-                          ))}
+                          {rep.incomes.map((line, idx) => {
+                            const txId = `${rep.id}-in-${line.id || idx + 1}`;
+                            const confirmingLine = confirmDeleteLineKey === txId;
+                            return (
+                              <li
+                                key={line.id || idx}
+                                className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <span className="text-slate-700 min-w-0">{line.description}</span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className="font-mono font-medium text-emerald-800 tabular-nums">
+                                    +{formatRupiah(line.amount)}
+                                  </span>
+                                  {role === 'pengurus' && (
+                                    confirmingLine ? (
+                                      <span className="inline-flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteTransaction(txId)}
+                                          className="px-1.5 py-0.5 text-[10px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                                        >
+                                          Hapus
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmDeleteLineKey(null)}
+                                          className="px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-100 rounded"
+                                        >
+                                          Batal
+                                        </button>
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteLineKey(txId)}
+                                        aria-label={`Hapus pemasukan ${line.description}`}
+                                        className="p-1 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                      </button>
+                                    )
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
                         </ul>
                       )}
                     </div>
@@ -444,17 +542,52 @@ export function KasDivisiSection({
                         <div className="text-xs text-slate-400">Tidak ada pengeluaran.</div>
                       ) : (
                         <ul className="divide-y divide-slate-100 border border-slate-100 rounded-lg">
-                          {rep.expenses.map((line) => (
-                            <li
-                              key={line.id}
-                              className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
-                            >
-                              <span className="text-slate-700">{line.description}</span>
-                              <span className="font-mono font-medium text-slate-800 tabular-nums shrink-0">
-                                -{formatRupiah(line.amount)}
-                              </span>
-                            </li>
-                          ))}
+                          {rep.expenses.map((line, idx) => {
+                            const txId = `${rep.id}-out-${line.id || idx + 1}`;
+                            const confirmingLine = confirmDeleteLineKey === txId;
+                            return (
+                              <li
+                                key={line.id || idx}
+                                className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <span className="text-slate-700 min-w-0">{line.description}</span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className="font-mono font-medium text-slate-800 tabular-nums">
+                                    -{formatRupiah(line.amount)}
+                                  </span>
+                                  {role === 'pengurus' && (
+                                    confirmingLine ? (
+                                      <span className="inline-flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteTransaction(txId)}
+                                          className="px-1.5 py-0.5 text-[10px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                                        >
+                                          Hapus
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmDeleteLineKey(null)}
+                                          className="px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-100 rounded"
+                                        >
+                                          Batal
+                                        </button>
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteLineKey(txId)}
+                                        aria-label={`Hapus pengeluaran ${line.description}`}
+                                        className="p-1 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                      </button>
+                                    )
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
                         </ul>
                       )}
                     </div>

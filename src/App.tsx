@@ -17,6 +17,7 @@ import { UsulanWargaSection } from './components/UsulanWargaSection';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { useRtRealtime } from './hooks/useRtRealtime';
 import { fetchCurrentUser, logoutSession, authFetch } from './lib/auth';
+import { userHasPermission } from './lib/permissions';
 import { syncExistingWebPushSubscription } from './lib/fcm';
 import type { AuthUser, NotificationItem } from './types';
 
@@ -411,7 +412,11 @@ export default function App() {
                 divisions={state.divisions}
                 treasury={state.treasury}
                 divisionReports={state.divisionReports || []}
-                role="warga"
+                role={
+                  authUser && userHasPermission(authUser, 'input_kas')
+                    ? 'pengurus'
+                    : 'warga'
+                }
               />
             )}
 

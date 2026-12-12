@@ -665,6 +665,21 @@ export function useRtRealtime() {
     return watchedProposalIds.filter((id) => existingIds.has(id));
   }, [watchedProposalIds, state.proposals]);
 
+  useEffect(() => {
+    if (loading || error) return;
+    if (activeWatchedProposalIds.length !== watchedProposalIds.length) {
+      setWatchedProposalIds(activeWatchedProposalIds);
+      try {
+        localStorage.setItem(
+          'rt04_watched_proposals',
+          JSON.stringify(activeWatchedProposalIds)
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }, [loading, error, activeWatchedProposalIds, watchedProposalIds]);
+
   return {
     state,
     loading,

@@ -1489,15 +1489,33 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
     });
   }
   if (Array.isArray(parsed.proposals)) {
-    const LEGACY_SEED_PROPOSALS: Record<string, string> = {
-      'prop-1': 'Penggantian 4 Titik Lampu Penerangan Jalan Umum (PJU) di Gang Anggrek Blok C',
-      'prop-2': 'Penambahan Tempat Sampah Terpilah (Organik & Anorganik) di Taman Tengah',
-      'prop-3': 'Pengadaan Cermin Cembung Lalu Lintas di Pertigaan Blok B',
-      'prop-4': 'Perbaikan Papan Pengumuman & Atap Teras Balai Warga',
+    const LEGACY_SEED_PROPOSALS: Record<
+      string,
+      { title: string; code: string }
+    > = {
+      'prop-1': {
+        title: 'Penggantian 4 Titik Lampu Penerangan Jalan Umum (PJU) di Gang Anggrek Blok C',
+        code: 'USL-2026-014',
+      },
+      'prop-2': {
+        title: 'Penambahan Tempat Sampah Terpilah (Organik & Anorganik) di Taman Tengah',
+        code: 'USL-2026-015',
+      },
+      'prop-3': {
+        title: 'Pengadaan Cermin Cembung Lalu Lintas di Pertigaan Blok B',
+        code: 'USL-2026-016',
+      },
+      'prop-4': {
+        title: 'Perbaikan Papan Pengumuman & Atap Teras Balai Warga',
+        code: 'USL-2026-017',
+      },
     };
-    const cleanedProposals = parsed.proposals.filter(
-      (p) => LEGACY_SEED_PROPOSALS[p.id] !== p.title
-    );
+    const cleanedProposals = parsed.proposals.filter((p) => {
+      const legacy = LEGACY_SEED_PROPOSALS[p.id];
+      if (!legacy) return true;
+      if (legacy.title === p.title || legacy.code === p.code) return false;
+      return true;
+    });
     if (cleanedProposals.length !== parsed.proposals.length) {
       parsed.proposals = cleanedProposals;
       mutated = true;
@@ -3405,10 +3423,84 @@ app.patch('/api/treasury/:id', requirePengurusPermission('input_kas'), (req, res
 
 app.delete('/api/treasury/:id', requirePengurusPermission('input_kas'), (req, res) => {
   const { id } = req.params;
-  const exists = state.treasury.some((t) => t.id === id);
-  if (!exists) {
+  const target = state.treasury.find((t) => t.id === id);
+  if (!target) {
     res.status(404).json({ error: 'Transaksi kas tidak ditemukan.' });
     return;
+  }
+
+  if (target.reportId) {
+    const currentReports = state.divisionReports || [];
+    const parentReport = currentReports.find((r) => r.id === target.reportId);
+    if (parentReport) {
+      let removedReport = false;
+      const updatedIncomes = parentReport.incomes.filter(
+        (line, idx) => `${parentReport.id}-in-${line.id || idx + 1}` !== id
+      );
+      const updatedExpenses = parentReport.expenses.filter(
+        (line, idx) => `${parentReport.id}-out-${line.id || idx + 1}` !== id
+      );
+
+      let nextReports: DivisionCashReport[];
+      if (
+        updatedIncomes.length === 0 &&
+        updatedExpenses.length === 0 &&
+        !parentReport.openingBalanceOverride &&
+        !parentReport.notes
+      ) {
+        removedReport = true;
+        nextReports = currentReports.filter((r) => r.id !== parentReport.id);
+      } else {
+        const updatedReport: DivisionCashReport = {
+          ...parentReport,
+          incomes: updatedIncomes,
+          expenses: updatedExpenses,
+          updatedAt: new Date().toISOString(),
+        };
+        nextReports = currentReports.map((r) =>
+          r.id === parentReport.id ? updatedReport : r
+        );
+      }
+
+      const recalculated = recalculateReportsAndSyncTreasury(
+        nextReports,
+        state.treasury,
+        state.divisions
+      );
+      state.divisionReports = recalculated.reports;
+      state.treasury = recalculated.treasury;
+      saveState(state);
+
+      if (removedReport) {
+        broadcastEvent({
+          type: 'kas-report:deleted',
+          payload: {
+            reportId: parentReport.id,
+            reports: recalculated.reports,
+            treasury: recalculated.treasury,
+          },
+        });
+      } else {
+        const savedReport =
+          recalculated.reports.find((r) => r.id === parentReport.id) || parentReport;
+        broadcastEvent({
+          type: 'kas-report:updated',
+          payload: {
+            report: savedReport,
+            reports: recalculated.reports,
+            treasury: recalculated.treasury,
+          },
+        });
+      }
+
+      res.json({
+        ok: true,
+        transactionId: id,
+        reports: recalculated.reports,
+        treasury: recalculated.treasury,
+      });
+      return;
+    }
   }
 
   state.treasury = state.treasury.filter((t) => t.id !== id);
