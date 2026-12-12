@@ -1055,171 +1055,7 @@ function createSeedState(): RtSnapshotState {
         referenceCode: 'KAS-INF-1001',
       },
     ],
-    proposals: [
-      {
-        id: 'prop-1',
-        code: 'USL-2026-014',
-        title: 'Penggantian 4 Titik Lampu Penerangan Jalan Umum (PJU) di Gang Anggrek Blok C',
-        divisionId: 'infrastruktur',
-        residentName: 'Bpk. Kurniawan',
-        houseBlock: 'Blok C-08',
-        urgency: 'Mendesak',
-        estimatedBudget: 1650000,
-        description:
-          'Empat lampu jalan di sepanjang tikungan Gang Anggrek Blok C mati sejak minggu lalu sehingga area tersebut sangat gelap saat warga pulang malam dan berpotensi rawan.',
-        status: 'Dikerjakan',
-        createdAt: '2026-11-10T08:30:00.000Z',
-        updatedAt: '2026-11-17T11:20:00.000Z',
-        supportersCount: 24,
-        history: [
-          {
-            id: 'h-1',
-            status: 'Diajukan',
-            timestamp: '2026-11-10T08:30:00.000Z',
-            updatedBy: 'Bpk. Kurniawan (Blok C-08)',
-            note: 'Usulan dikirim beserta titik lokasi tiang PJU yang padam.',
-          },
-          {
-            id: 'h-2',
-            status: 'Ditinjau',
-            timestamp: '2026-11-11T14:15:00.000Z',
-            updatedBy: 'Bpk. Agus Santoso (Div. Infrastruktur)',
-            note: 'Survei lokasi selesai; ditemukan modul ballast lama rusak akibat rembesan hujan.',
-          },
-          {
-            id: 'h-3',
-            status: 'Disetujui',
-            timestamp: '2026-11-13T19:00:00.000Z',
-            updatedBy: 'Ketua RT 04',
-            note: 'Anggaran Rp 1.650.000 disetujui dari kas Divisi Infrastruktur.',
-          },
-          {
-            id: 'h-4',
-            status: 'Dikerjakan',
-            timestamp: '2026-11-17T11:20:00.000Z',
-            updatedBy: 'Teknisi & Div. Infrastruktur',
-            note: 'Pemasangan 4 unit lampu LED waterproof sedang berlangsung hingga sore ini.',
-          },
-        ],
-      },
-      {
-        id: 'prop-2',
-        code: 'USL-2026-015',
-        title: 'Penambahan Tempat Sampah Terpilah (Organik & Anorganik) di Taman Tengah',
-        divisionId: 'kebersihan',
-        residentName: 'Ibu Melati Putri',
-        houseBlock: 'Blok A-14',
-        urgency: 'Prioritas',
-        estimatedBudget: 950000,
-        description:
-          'Setiap sore taman ramai anak-anak dan warga berolahraga, namun baru ada satu bak sampah kecil yang sering penuh sebelum jadwal angkut.',
-        status: 'Disetujui',
-        createdAt: '2026-11-12T10:05:00.000Z',
-        updatedAt: '2026-11-16T16:40:00.000Z',
-        supportersCount: 18,
-        history: [
-          {
-            id: 'h-5',
-            status: 'Diajukan',
-            timestamp: '2026-11-12T10:05:00.000Z',
-            updatedBy: 'Ibu Melati Putri (Blok A-14)',
-            note: 'Mengusulkan 2 set tempat sampah terpilah di sisi utara dan selatan taman.',
-          },
-          {
-            id: 'h-6',
-            status: 'Ditinjau',
-            timestamp: '2026-11-14T09:30:00.000Z',
-            updatedBy: 'Bpk. Hendra Wijaya (Div. Kebersihan)',
-            note: 'Cek ketersediaan vendor tempat sampah fiber 2-pilah.',
-          },
-          {
-            id: 'h-7',
-            status: 'Disetujui',
-            timestamp: '2026-11-16T16:40:00.000Z',
-            updatedBy: 'Ketua & Bendahara RT 04',
-            note: 'Disetujui untuk dibelanjakan dan dipasang saat Kerja Bakti 22 November.',
-          },
-        ],
-      },
-      {
-        id: 'prop-3',
-        code: 'USL-2026-016',
-        title: 'Pengadaan Cermin Cembung Lalu Lintas di Pertigaan Blok B',
-        divisionId: 'keamanan',
-        residentName: 'Bpk. Fajar Nugroho',
-        houseBlock: 'Blok B-03',
-        urgency: 'Prioritas',
-        estimatedBudget: 720000,
-        description:
-          'Tikungan keluar Blok B terhalang pagar tinggi sehingga pengendara motor dan mobil sering kaget saat berpapasan.',
-        status: 'Ditinjau',
-        createdAt: '2026-11-15T15:20:00.000Z',
-        updatedAt: '2026-11-17T09:10:00.000Z',
-        supportersCount: 15,
-        history: [
-          {
-            id: 'h-8',
-            status: 'Diajukan',
-            timestamp: '2026-11-15T15:20:00.000Z',
-            updatedBy: 'Bpk. Fajar Nugroho (Blok B-03)',
-            note: 'Mohon pemasangan cermin cembung 60cm pada tiang sudut Blok B.',
-          },
-          {
-            id: 'h-9',
-            status: 'Ditinjau',
-            timestamp: '2026-11-17T09:10:00.000Z',
-            updatedBy: 'Bpk. Rahmat Hidayat (Div. Keamanan)',
-            note: 'Sedang memeriksa sudut pandang optimal bersama pengurus keamanan.',
-          },
-        ],
-      },
-      {
-        id: 'prop-4',
-        code: 'USL-2026-013',
-        title: 'Perbaikan Papan Pengumuman & Atap Teras Balai Warga',
-        divisionId: 'infrastruktur',
-        residentName: 'Ibu Ningsih',
-        houseBlock: 'Blok A-02',
-        urgency: 'Normal',
-        estimatedBudget: 1200000,
-        description:
-          'Talang air di teras Balai Warga bocor saat hujan deras dan papan informasi jadwal warga perlu diganti dengan kaca pelindung.',
-        status: 'Selesai',
-        createdAt: '2026-11-01T11:00:00.000Z',
-        updatedAt: '2026-11-12T17:00:00.000Z',
-        supportersCount: 29,
-        history: [
-          {
-            id: 'h-10',
-            status: 'Diajukan',
-            timestamp: '2026-11-01T11:00:00.000Z',
-            updatedBy: 'Ibu Ningsih (Blok A-02)',
-            note: 'Usulan perbaikan talang dan papan pengumuman Balai Warga.',
-          },
-          {
-            id: 'h-11',
-            status: 'Disetujui',
-            timestamp: '2026-11-04T19:30:00.000Z',
-            updatedBy: 'Ketua RT 04',
-            note: 'Disetujui dalam rapat koordinasi pengurus awal bulan.',
-          },
-          {
-            id: 'h-12',
-            status: 'Dikerjakan',
-            timestamp: '2026-11-08T09:00:00.000Z',
-            updatedBy: 'Bpk. Agus Santoso',
-            note: 'Penggantian talang PVC dan pemasangan papan mading baru.',
-          },
-          {
-            id: 'h-13',
-            status: 'Selesai',
-            timestamp: '2026-11-12T17:00:00.000Z',
-            updatedBy: 'Bpk. Agus Santoso',
-            note: 'Pekerjaan rampung dan telah dicek langsung saat hujan turun.',
-          },
-        ],
-      },
-    ],
+    proposals: [],
     agenda: [],
     news: [
       {
@@ -1333,41 +1169,7 @@ function createSeedState(): RtSnapshotState {
         createdAt: '2026-11-06T14:00:00.000Z',
       },
     ],
-    notifications: [
-      {
-        id: 'notif-1',
-        type: 'proposal_status',
-        title: 'Progress Usulan USL-2026-014 Diperbarui',
-        message:
-          'Usulan "Penggantian 4 Titik Lampu PJU Gang Anggrek Blok C" kini berstatus Dikerjakan oleh Teknisi & Div. Infrastruktur.',
-        proposalId: 'prop-1',
-        status: 'Dikerjakan',
-        timestamp: '2026-11-17T11:20:00.000Z',
-        read: false,
-      },
-      {
-        id: 'notif-2',
-        type: 'proposal_status',
-        title: 'Usulan USL-2026-016 Sedang Ditinjau',
-        message:
-          'Bpk. Rahmat Hidayat (Div. Keamanan) sedang meninjau lokasi untuk usulan cermin cembung pertigaan Blok B.',
-        proposalId: 'prop-3',
-        status: 'Ditinjau',
-        timestamp: '2026-11-17T09:10:00.000Z',
-        read: false,
-      },
-      {
-        id: 'notif-3',
-        type: 'proposal_status',
-        title: 'Usulan USL-2026-015 Disetujui Pengurus',
-        message:
-          'Pengadaan 2 set tempat sampah terpilah di Taman Tengah telah disetujui dan dijadwalkan untuk pemasangan.',
-        proposalId: 'prop-2',
-        status: 'Disetujui',
-        timestamp: '2026-11-16T16:40:00.000Z',
-        read: true,
-      },
-    ],
+    notifications: [],
     alerts: [],
   };
 
@@ -1686,12 +1488,34 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
       return { ...next, attendees: [] };
     });
   }
+  if (Array.isArray(parsed.proposals)) {
+    const LEGACY_SEED_PROPOSALS: Record<string, string> = {
+      'prop-1': 'Penggantian 4 Titik Lampu Penerangan Jalan Umum (PJU) di Gang Anggrek Blok C',
+      'prop-2': 'Penambahan Tempat Sampah Terpilah (Organik & Anorganik) di Taman Tengah',
+      'prop-3': 'Pengadaan Cermin Cembung Lalu Lintas di Pertigaan Blok B',
+      'prop-4': 'Perbaikan Papan Pengumuman & Atap Teras Balai Warga',
+    };
+    const cleanedProposals = parsed.proposals.filter(
+      (p) => LEGACY_SEED_PROPOSALS[p.id] !== p.title
+    );
+    if (cleanedProposals.length !== parsed.proposals.length) {
+      parsed.proposals = cleanedProposals;
+      mutated = true;
+    }
+  }
   if (!Array.isArray(parsed.notifications)) {
     parsed.notifications = seedRef.notifications;
     mutated = true;
   } else {
-    const filteredNotifications = parsed.notifications.filter((n) =>
-      ALLOWED_NOTIFICATION_TYPES.has(n.type)
+    const LEGACY_SEED_NOTIFS: Record<string, string> = {
+      'notif-1': 'Progress Usulan USL-2026-014 Diperbarui',
+      'notif-2': 'Usulan USL-2026-016 Sedang Ditinjau',
+      'notif-3': 'Usulan USL-2026-015 Disetujui Pengurus',
+    };
+    const filteredNotifications = parsed.notifications.filter(
+      (n) =>
+        ALLOWED_NOTIFICATION_TYPES.has(n.type) &&
+        LEGACY_SEED_NOTIFS[n.id] !== n.title
     );
     if (filteredNotifications.length !== parsed.notifications.length) {
       parsed.notifications = filteredNotifications;

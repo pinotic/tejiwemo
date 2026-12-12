@@ -1,5 +1,7 @@
 import {
   Calendar,
+  FileText,
+  Home,
   MapPin,
   ArrowRight,
   CheckCircle2,
@@ -40,6 +42,7 @@ interface OverviewSectionProps {
   onNavigate: (tab: NavTab) => void;
   onOpenBerita: () => void;
   onSelectNews: (newsId: string) => void;
+  onSelectNotulen: (notulenId: string) => void;
   onSelectProposal: (proposalId: string) => void;
   onOpenProposalForm: () => void;
 }
@@ -93,6 +96,7 @@ export function OverviewSection({
   onNavigate,
   onOpenBerita,
   onSelectNews,
+  onSelectNotulen,
   onSelectProposal,
   onOpenProposalForm,
 }: OverviewSectionProps) {
@@ -588,69 +592,84 @@ export function OverviewSection({
           </div>
 
           <div className="divide-y divide-slate-100">
-            {state.proposals.slice(0, 3).map((proposal) => {
-              const meta = getStatusMeta(proposal.status);
-              const stepIdx = getProposalStepIndex(proposal.status);
-              const isWatched = watchedProposalIds.includes(proposal.id);
-
-              return (
+            {state.proposals.length === 0 ? (
+              <div className="py-10 text-center space-y-2">
+                <p className="text-sm text-slate-500">
+                  Belum ada usulan warga yang diajukan.
+                </p>
                 <button
-                  key={proposal.id}
                   type="button"
-                  onClick={() => onSelectProposal(proposal.id)}
-                  className="w-full text-left py-3.5 hover:bg-slate-50/80 -mx-2 px-2 rounded-lg transition-colors block"
+                  onClick={onOpenProposalForm}
+                  className="text-xs font-semibold text-emerald-800 hover:text-emerald-950"
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                        <span className="font-mono font-semibold text-slate-700">
-                          {proposal.code}
-                        </span>
-                        <span>·</span>
-                        <span>{getDivisionShortLabel(proposal.divisionId, state.divisions)}</span>
-                        {isWatched && (
-                          <span className="inline-flex items-center gap-1 text-emerald-800 font-medium">
-                            · <Eye className="w-3 h-3" aria-hidden="true" /> Dipantau
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="mt-0.5 text-sm font-semibold text-slate-900 truncate">
-                        {proposal.title}
-                      </h3>
-                    </div>
-
-                    <span
-                      className={`inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap shrink-0 ${meta.textClass}`}
-                    >
-                      {proposal.status === 'Selesai' ? (
-                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                      {meta.label}
-                    </span>
-                  </div>
-
-                  {proposal.status !== 'Ditolak' && (
-                    <div className="mt-2.5 grid grid-cols-5 gap-1.5">
-                      {PROPOSAL_STEPS.map((step, i) => (
-                        <div
-                          key={step}
-                          title={step}
-                          className={`h-1.5 rounded-sm ${
-                            i <= stepIdx ? 'bg-emerald-700' : 'bg-slate-200'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="mt-1.5 text-[11px] text-slate-400">
-                    {formatRelativeTime(proposal.updatedAt)}
-                  </div>
+                  Ajukan Usulan Pertama →
                 </button>
-              );
-            })}
+              </div>
+            ) : (
+              state.proposals.slice(0, 3).map((proposal) => {
+                const meta = getStatusMeta(proposal.status);
+                const stepIdx = getProposalStepIndex(proposal.status);
+                const isWatched = watchedProposalIds.includes(proposal.id);
+
+                return (
+                  <button
+                    key={proposal.id}
+                    type="button"
+                    onClick={() => onSelectProposal(proposal.id)}
+                    className="w-full text-left py-3.5 hover:bg-slate-50/80 -mx-2 px-2 rounded-lg transition-colors block"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                          <span className="font-mono font-semibold text-slate-700">
+                            {proposal.code}
+                          </span>
+                          <span>·</span>
+                          <span>{getDivisionShortLabel(proposal.divisionId, state.divisions)}</span>
+                          {isWatched && (
+                            <span className="inline-flex items-center gap-1 text-emerald-800 font-medium">
+                              · <Eye className="w-3 h-3" aria-hidden="true" /> Dipantau
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="mt-0.5 text-sm font-semibold text-slate-900 truncate">
+                          {proposal.title}
+                        </h3>
+                      </div>
+
+                      <span
+                        className={`inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap shrink-0 ${meta.textClass}`}
+                      >
+                        {proposal.status === 'Selesai' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        {meta.label}
+                      </span>
+                    </div>
+
+                    {proposal.status !== 'Ditolak' && (
+                      <div className="mt-2.5 grid grid-cols-5 gap-1.5">
+                        {PROPOSAL_STEPS.map((step, i) => (
+                          <div
+                            key={step}
+                            title={step}
+                            className={`h-1.5 rounded-sm ${
+                              i <= stepIdx ? 'bg-emerald-700' : 'bg-slate-200'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-1.5 text-[11px] text-slate-400">
+                      {formatRelativeTime(proposal.updatedAt)}
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
 
@@ -743,6 +762,80 @@ export function OverviewSection({
             </button>
           </div>
         </div>
+      </section>
+
+      {/* Notulen Rapat Terbaru (Tampil di Beranda Warga) */}
+      <section aria-labelledby="notulen-terbaru-heading" className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-100">
+          <div>
+            <h2
+              id="notulen-terbaru-heading"
+              className="font-display text-base sm:text-lg font-bold text-slate-900"
+            >
+              Notulen Rapat Terbaru
+            </h2>
+            <p className="text-xs text-slate-500">
+              Ringkasan hasil musyawarah warga &amp; tuan rumah pertemuan
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('notulen')}
+            className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap shrink-0"
+          >
+            Semua Notulen →
+          </button>
+        </div>
+
+        {state.notulen.length === 0 ? (
+          <div className="py-6 text-center text-sm text-slate-500">
+            Belum ada catatan notulen rapat yang diterbitkan.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[...state.notulen]
+              .sort((a, b) => b.date.localeCompare(a.date))
+              .slice(0, 3)
+              .map((note) => (
+                <button
+                  key={note.id}
+                  type="button"
+                  onClick={() => onSelectNotulen(note.id)}
+                  className="text-left p-4 rounded-xl border border-slate-200 hover:border-slate-300 bg-slate-50/40 hover:bg-white transition-colors flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                      <span className="font-mono font-semibold text-emerald-800 tabular-nums">
+                        {formatDateId(note.date)}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-medium text-slate-700 truncate">
+                        {getDivisionShortLabel(note.divisionId, state.divisions)}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-sm font-bold text-slate-900 leading-snug line-clamp-2">
+                      {note.title}
+                    </h3>
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-900">
+                      <Home className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{note.host || note.location}</span>
+                    </div>
+                    <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed whitespace-pre-line">
+                      {note.decisions}
+                    </p>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                    <span className="truncate tabular-nums">{note.attendeesCount} peserta hadir</span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 whitespace-nowrap shrink-0">
+                      <FileText className="w-3 h-3" aria-hidden="true" />
+                      Baca
+                    </span>
+                  </div>
+                </button>
+              ))}
+          </div>
+        )}
       </section>
     </div>
   );

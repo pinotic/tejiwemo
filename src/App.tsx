@@ -55,6 +55,7 @@ export default function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
   const [selectedNewsId, setSelectedNewsId] = useState<string | null>(null);
+  const [selectedNotulenId, setSelectedNotulenId] = useState<string | null>(null);
   const [manualAlertId, setManualAlertId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -305,6 +306,7 @@ export default function App() {
         onSelectTab={(tab) => {
           setNotificationsOpen(false);
           if (tab !== 'berita') setSelectedNewsId(null);
+          if (tab !== 'notulen') setSelectedNotulenId(null);
           setActiveTab(tab);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
@@ -378,6 +380,12 @@ export default function App() {
                   setActiveTab('berita');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
+                onSelectNotulen={(notulenId) => {
+                  navigatePortal('warga');
+                  setSelectedNotulenId(notulenId);
+                  setActiveTab('notulen');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 onSelectProposal={(proposalId) => {
                   navigatePortal('warga');
                   setActiveTab('usulan');
@@ -411,6 +419,8 @@ export default function App() {
               <NotulenRapatSection
                 divisions={state.divisions}
                 notulen={state.notulen}
+                selectedNotulenId={selectedNotulenId}
+                onSelectNotulenId={setSelectedNotulenId}
               />
             )}
 
@@ -476,6 +486,7 @@ export default function App() {
         onSelectTab={(tab) => {
           setNotificationsOpen(false);
           if (tab !== 'berita') setSelectedNewsId(null);
+          if (tab !== 'notulen') setSelectedNotulenId(null);
           setActiveTab(tab);
         }}
         onOpenProposalForm={() => {

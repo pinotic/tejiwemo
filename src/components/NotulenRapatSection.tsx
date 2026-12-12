@@ -13,7 +13,6 @@ import {
   formatMonthId,
   getCurrentMonthKey,
   getDivisionShortLabel,
-  getLatestMonthKey,
   getMonthKey,
 } from '../lib/format';
 import type { DivisionInfo, MeetingNoteItem } from '../types';
@@ -21,32 +20,32 @@ import type { DivisionInfo, MeetingNoteItem } from '../types';
 interface NotulenRapatSectionProps {
   divisions: DivisionInfo[];
   notulen: MeetingNoteItem[];
+  selectedNotulenId?: string | null;
+  onSelectNotulenId?: (id: string | null) => void;
 }
 
 export function NotulenRapatSection({
   divisions,
   notulen,
+  selectedNotulenId = null,
+  onSelectNotulenId,
 }: NotulenRapatSectionProps) {
-  const latestNotulenMonth = useMemo(
-    () =>
-      getLatestMonthKey(
-        notulen.map((n) => getMonthKey(n.date)),
-        getCurrentMonthKey()
-      ),
-    [notulen]
-  );
-
-  const [selectedMonth, setSelectedMonth] = useState<string>(() => latestNotulenMonth);
-  const [userPickedMonth, setUserPickedMonth] = useState(false);
+  const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedNote, setSelectedNote] = useState<MeetingNoteItem | null>(null);
+  const [internalSelectedNote, setInternalSelectedNote] = useState<MeetingNoteItem | null>(null);
 
-  useEffect(() => {
-    if (!userPickedMonth) {
-      setSelectedMonth(latestNotulenMonth);
+  const selectedNote = useMemo(() => {
+    if (selectedNotulenId) {
+      return notulen.find((n) => n.id === selectedNotulenId) || internalSelectedNote;
     }
-  }, [latestNotulenMonth, userPickedMonth]);
+    return internalSelectedNote;
+  }, [selectedNotulenId, notulen, internalSelectedNote]);
+
+  const handleSelectNote = (note: MeetingNoteItem | null) => {
+    setInternalSelectedNote(note);
+    onSelectNotulenId?.(note ? note.id : null);
+  };
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>([getCurrentMonthKey()]);
@@ -141,10 +140,7 @@ export function NotulenRapatSection({
             <select
               id="notulen-month-select"
               value={selectedMonth}
-              onChange={(e) => {
-                setUserPickedMonth(true);
-                setSelectedMonth(e.target.value);
-              }}
+              onChange={(e) => setSelectedMonth(e.target.value)}
               className="text-xs font-semibold text-slate-900 bg-transparent focus:outline-none cursor-pointer"
             >
               <option value="all">Semua Bulan</option>
@@ -263,7 +259,7 @@ export function NotulenRapatSection({
                     <tr
                       key={item.id}
                       className="hover:bg-slate-50/70 transition-colors cursor-pointer"
-                      onClick={() => setSelectedNote(item)}
+                      onClick={() => handleSelectNote(item)}
                     >
                       <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap font-mono tabular-nums align-top">
                         <div>{formatDateId(item.date)}</div>
@@ -308,7 +304,7 @@ export function NotulenRapatSection({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedNote(item);
+                            handleSelectNote(item);
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap"
                         >
@@ -332,7 +328,7 @@ export function NotulenRapatSection({
           aria-modal="true"
           aria-labelledby="notulen-detail-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-          onClick={() => setSelectedNote(null)}
+          onClick={() => handleSelectNote(null)}
         >
           <div
             className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-7 space-y-5"
@@ -359,7 +355,7 @@ export function NotulenRapatSection({
 
               <button
                 type="button"
-                onClick={() => setSelectedNote(null)}
+                onClick={() => handleSelectNote(null)}
                 aria-label="Tutup detail notulen"
                 className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 shrink-0"
               >
@@ -422,7 +418,7 @@ export function NotulenRapatSection({
             <div className="pt-2 flex justify-end">
               <button
                 type="button"
-                onClick={() => setSelectedNote(null)}
+                onClick={() => handleSelectNote(null)}
                 className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
               >
                 Tutup Notulen

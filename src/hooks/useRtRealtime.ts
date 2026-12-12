@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabaseClient } from '../lib/supabaseClient';
 import type {
   NotificationItem,
@@ -124,9 +124,13 @@ export function useRtRealtime() {
   const [watchedProposalIds, setWatchedProposalIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('rt04_watched_proposals');
-      return saved ? (JSON.parse(saved) as string[]) : ['prop-1', 'prop-3'];
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed)
+        ? parsed.filter((id): id is string => typeof id === 'string')
+        : [];
     } catch {
-      return ['prop-1', 'prop-3'];
+      return [];
     }
   });
 
@@ -655,6 +659,12 @@ export function useRtRealtime() {
     });
   }, []);
 
+  const activeWatchedProposalIds = useMemo(() => {
+    if (!state.proposals || state.proposals.length === 0) return [];
+    const existingIds = new Set(state.proposals.map((p) => p.id));
+    return watchedProposalIds.filter((id) => existingIds.has(id));
+  }, [watchedProposalIds, state.proposals]);
+
   return {
     state,
     loading,
@@ -662,7 +672,7 @@ export function useRtRealtime() {
     connectionState,
     toasts,
     dismissToast,
-    watchedProposalIds,
+    watchedProposalIds: activeWatchedProposalIds,
     toggleWatchProposal,
     markNotificationRead,
     markAllNotificationsRead,
