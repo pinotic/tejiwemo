@@ -9,14 +9,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   formatDateId,
   formatMonthId,
   formatRupiah,
+  getCurrentMonthKey,
   getDivisionName,
   getDivisionShortLabel,
+  getLatestMonthKey,
   getMonthKey,
+  getTodayDateKey,
 } from '../lib/format';
 import type {
   DivisionCashReport,
@@ -34,25 +37,42 @@ interface KasDivisiSectionProps {
   role: UserRole;
 }
 
-const DEFAULT_MONTH = '2026-11';
-
 export function KasDivisiSection({
   divisions,
   treasury,
   divisionReports = [],
   role,
 }: KasDivisiSectionProps) {
-  const [selectedMonth, setSelectedMonth] = useState<string>(DEFAULT_MONTH);
+  const latestDataMonth = useMemo(
+    () =>
+      getLatestMonthKey(
+        [
+          ...divisionReports.map((r) => r.monthKey),
+          ...treasury.map((t) => getMonthKey(t.date)),
+        ],
+        getCurrentMonthKey()
+      ),
+    [divisionReports, treasury]
+  );
+
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => latestDataMonth);
+  const [userPickedMonth, setUserPickedMonth] = useState(false);
   const [activeDivision, setActiveDivision] = useState<'all' | DivisionId>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'pemasukan' | 'pengeluaran'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
 
+  useEffect(() => {
+    if (!userPickedMonth) {
+      setSelectedMonth(latestDataMonth);
+    }
+  }, [latestDataMonth, userPickedMonth]);
+
   // Add transaction form
   const [txDivision, setTxDivision] = useState<DivisionId>('sosial');
   const [txType, setTxType] = useState<'pemasukan' | 'pengeluaran'>('pemasukan');
   const [txAmount, setTxAmount] = useState('');
-  const [txDate, setTxDate] = useState(`${DEFAULT_MONTH}-17`);
+  const [txDate, setTxDate] = useState(() => getTodayDateKey());
   const [txDesc, setTxDesc] = useState('');
   const [txRecorder, setTxRecorder] = useState('Bendahara Divisi');
   const [submitting, setSubmitting] = useState(false);
@@ -71,7 +91,7 @@ export function KasDivisiSection({
   };
 
   const availableMonths = useMemo(() => {
-    const set = new Set<string>([DEFAULT_MONTH, '2026-10']);
+    const set = new Set<string>([getCurrentMonthKey(), selectedMonth]);
     treasury.forEach((t) => {
       const m = getMonthKey(t.date);
       if (m) set.add(m);
@@ -80,7 +100,7 @@ export function KasDivisiSection({
       if (r.monthKey) set.add(r.monthKey);
     });
     return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [treasury, divisionReports]);
+  }, [treasury, divisionReports, selectedMonth]);
 
   const monthTransactions = useMemo(() => {
     return treasury.filter((t) => getMonthKey(t.date) === selectedMonth);
@@ -168,7 +188,8 @@ export function KasDivisiSection({
 
   const openModalForDivision = (divId?: DivisionId) => {
     if (divId) setTxDivision(divId);
-    setTxDate(`${selectedMonth}-17`);
+    const today = getTodayDateKey();
+    setTxDate(selectedMonth === getCurrentMonthKey() ? today : `${selectedMonth}-01`);
     setFormError(null);
     setShowAddModal(true);
   };
@@ -200,6 +221,7 @@ export function KasDivisiSection({
       if (!res.ok) {
         throw new Error(data.error || 'Gagal mencatat transaksi kas');
       }
+      setUserPickedMonth(true);
       setSelectedMonth(getMonthKey(txDate));
       setShowAddModal(false);
       setTxAmount('');
@@ -233,7 +255,10 @@ export function KasDivisiSection({
             <select
               id="kas-month-select"
               value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
+              onChange={(e) => {
+                setUserPickedMonth(true);
+                setSelectedMonth(e.target.value);
+              }}
               className="text-xs font-semibold text-slate-900 bg-transparent focus:outline-none cursor-pointer"
             >
               {availableMonths.map((monthKey) => (

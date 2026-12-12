@@ -21,6 +21,30 @@ export function getMonthKey(dateStr: string): string {
   return dateStr.slice(0, 7);
 }
 
+export function getTodayDateKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getCurrentMonthKey(): string {
+  return getTodayDateKey().slice(0, 7);
+}
+
+export function getLatestMonthKey(
+  candidates: Array<string | undefined | null>,
+  fallback: string = getCurrentMonthKey()
+): string {
+  const valid = candidates
+    .map((c) => (c || '').trim().slice(0, 7))
+    .filter((m) => /^\d{4}-\d{2}$/.test(m));
+  if (valid.length === 0) return fallback;
+  valid.sort((a, b) => b.localeCompare(a));
+  return valid[0];
+}
+
 export function formatMonthId(monthKey: string): string {
   if (!monthKey || monthKey.length < 7) return monthKey;
   const parsed = new Date(`${monthKey}-01T00:00:00`);
@@ -129,6 +153,7 @@ export function getDivisionShortLabel(
   divisionId: DivisionId,
   divisions: { id: DivisionId; shortName: string }[]
 ): string {
+  if (!divisionId || divisionId === 'umum') return 'Rapat Warga RT';
   return divisions.find((d) => d.id === divisionId)?.shortName || divisionId;
 }
 
@@ -136,6 +161,7 @@ export function getDivisionName(
   divisionId: DivisionId,
   divisions: { id: DivisionId; name: string }[]
 ): string {
+  if (!divisionId || divisionId === 'umum') return 'Rapat Warga RT';
   return divisions.find((d) => d.id === divisionId)?.name || divisionId;
 }
 

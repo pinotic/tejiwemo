@@ -1,10 +1,9 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { authFetch } from '../lib/auth';
-import { formatDateId, getDivisionShortLabel } from '../lib/format';
+import { formatDateId, getDivisionShortLabel, getTodayDateKey } from '../lib/format';
 import type {
   AuthUser,
-  DivisionId,
   DivisionInfo,
   MeetingNoteItem,
   SiteSettings,
@@ -17,6 +16,14 @@ interface PengurusNotulenPanelProps {
   notulen: MeetingNoteItem[];
 }
 
+const MEETING_GROUP_PRESETS = [
+  'Rapat Warga RT',
+  'Pertemuan Bapak-Bapak',
+  'Pertemuan Ibu-Ibu / PKK',
+  'Karang Taruna',
+  'Musyawarah Pengurus',
+];
+
 export function PengurusNotulenPanel({
   authUser,
   siteSettings,
@@ -24,35 +31,64 @@ export function PengurusNotulenPanel({
   notulen,
 }: PengurusNotulenPanelProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [divisionId, setDivisionId] = useState<DivisionId>(divisions[0]?.id || 'kebersihan');
+  const [meetingGroup, setMeetingGroup] = useState<string>('Rapat Warga RT');
+  const [customGroupInput, setCustomGroupInput] = useState('');
+  const [isCustomGroup, setIsCustomGroup] = useState(false);
+
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState('2026-11-19');
+  const [date, setDate] = useState(() => getTodayDateKey());
   const [time, setTime] = useState('19:30 – 21:00 WIB');
-  const [location, setLocation] = useState(siteSettings.locationName || 'Balai Warga');
+  const [host, setHost] = useState('');
+  const [location, setLocation] = useState('');
   const [leader, setLeader] = useState('');
   const [noteTaker, setNoteTaker] = useState(authUser.displayName || 'Sekretaris RT');
   const [attendeesCount, setAttendeesCount] = useState('12');
   const [agendaTopics, setAgendaTopics] = useState('');
   const [decisions, setDecisions] = useState('');
 
-  const [filterDiv, setFilterDiv] = useState<'all' | DivisionId>('all');
+  const [filterGroup, setFilterGroup] = useState<string>('all');
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  const effectiveDivision = divisions.some((d) => d.id === divisionId)
-    ? divisionId
-    : divisions[0]?.id || '';
+  const availableGroupOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    MEETING_GROUP_PRESETS.forEach((label) => map.set(label, label));
+    notulen.forEach((n) => {
+      if (n.divisionId) {
+        map.set(n.divisionId, getDivisionShortLabel(n.divisionId, divisions));
+      }
+    });
+    if (meetingGroup && !map.has(meetingGroup)) {
+      map.set(meetingGroup, getDivisionShortLabel(meetingGroup, divisions));
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [notulen, divisions, meetingGroup]);
+
+  const filterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    notulen.forEach((n) => {
+      const key = n.divisionId || 'Rapat Warga RT';
+      if (!map.has(key)) {
+        map.set(key, getDivisionShortLabel(key, divisions));
+      }
+    });
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [notulen, divisions]);
 
   const filteredNotulen =
-    filterDiv === 'all' ? notulen : notulen.filter((n) => n.divisionId === filterDiv);
+    filterGroup === 'all' ? notulen : notulen.filter((n) => n.divisionId === filterGroup);
 
   const resetForm = () => {
     setEditingId(null);
+    setMeetingGroup('Rapat Warga RT');
+    setIsCustomGroup(false);
+    setCustomGroupInput('');
     setTitle('');
-    setDate('2026-11-19');
+    setDate(getTodayDateKey());
     setTime('19:30 – 21:00 WIB');
-    setLocation(siteSettings.locationName || 'Balai Warga');
+    setHost('');
+    setLocation('');
     setLeader('');
     setNoteTaker(authUser.displayName || 'Sekretaris RT');
     setAttendeesCount('12');
@@ -62,11 +98,14 @@ export function PengurusNotulenPanel({
 
   const startEdit = (item: MeetingNoteItem) => {
     setEditingId(item.id);
-    setDivisionId(item.divisionId);
+    setMeetingGroup(item.divisionId || 'Rapat Warga RT');
+    setIsCustomGroup(false);
+    setCustomGroupInput('');
     setTitle(item.title);
     setDate(item.date);
     setTime(item.time);
-    setLocation(item.location);
+    setHost(item.host || item.location || '');
+    setLocation(item.location || '');
     setLeader(item.leader);
     setNoteTaker(item.noteTaker);
     setAttendeesCount(String(item.attendeesCount));
@@ -79,10 +118,24 @@ export function PengurusNotulenPanel({
     e.preventDefault();
     setFeedback(null);
 
+    const resolvedGroup = isCustomGroup
+      ? customGroupInput.trim() || 'Rapat Warga RT'
+      : meetingGroup.trim() || 'Rapat Warga RT';
+    const resolvedHost = host.trim() || location.trim();
+    const resolvedLocation = location.trim() || resolvedHost || siteSettings.locationName;
+
     if (!title.trim() || !date || !decisions.trim()) {
       setFeedback({
         kind: 'err',
         text: 'Judul rapat, tanggal, dan hasil keputusan wajib diisi.',
+      });
+      return;
+    }
+
+    if (!resolvedHost) {
+      setFeedback({
+        kind: 'err',
+        text: 'Tuan rumah / tempat di rumah siapa wajib diisi.',
       });
       return;
     }
@@ -95,11 +148,12 @@ export function PengurusNotulenPanel({
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          divisionId: effectiveDivision,
+          divisionId: resolvedGroup,
           title: title.trim(),
           date,
           time: time.trim(),
-          location: location.trim(),
+          host: resolvedHost,
+          location: resolvedLocation,
           leader: leader.trim(),
           noteTaker: noteTaker.trim(),
           attendeesCount: Number(attendeesCount) || 0,
@@ -170,7 +224,7 @@ export function PengurusNotulenPanel({
         <form onSubmit={handleSubmit} className="lg:col-span-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
             <h2 className="font-display text-sm font-bold text-slate-900">
-              {editingId ? 'Edit Notulen Rapat' : 'Buat Notulen Rapat Divisi'}
+              {editingId ? 'Edit Notulen Rapat' : 'Buat Notulen Rapat Warga'}
             </h2>
             {editingId && (
               <button
@@ -183,22 +237,40 @@ export function PengurusNotulenPanel({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Divisi
+                Kelompok / Jenis Rapat
               </label>
               <select
-                value={effectiveDivision}
-                onChange={(e) => setDivisionId(e.target.value as DivisionId)}
+                value={isCustomGroup ? '__custom__' : meetingGroup}
+                onChange={(e) => {
+                  if (e.target.value === '__custom__') {
+                    setIsCustomGroup(true);
+                  } else {
+                    setIsCustomGroup(false);
+                    setMeetingGroup(e.target.value);
+                  }
+                }}
                 className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
               >
-                {divisions.map((div) => (
-                  <option key={div.id} value={div.id}>
-                    {div.shortName}
+                {availableGroupOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
+                <option value="__custom__">+ Tulis Kelompok Lainnya...</option>
               </select>
+              {isCustomGroup && (
+                <input
+                  type="text"
+                  maxLength={50}
+                  value={customGroupInput}
+                  onChange={(e) => setCustomGroupInput(e.target.value)}
+                  placeholder="Contoh: Pertemuan Dasawisma"
+                  className="mt-1.5 w-full px-3 py-1.5 text-xs border border-emerald-300 rounded-lg bg-emerald-50/40 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                />
+              )}
             </div>
 
             <div>
@@ -217,6 +289,20 @@ export function PengurusNotulenPanel({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
+              Tuan Rumah (Di Rumah Siapa)
+            </label>
+            <input
+              type="text"
+              required
+              value={host}
+              onChange={(e) => setHost(e.target.value)}
+              placeholder="Contoh: Rumah Bpk. Budi Santoso / Blok A-05"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
               Judul / Topik Rapat
             </label>
             <input
@@ -224,7 +310,7 @@ export function PengurusNotulenPanel({
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Contoh: Rapat Koordinasi Persiapan Kerja Bakti"
+              placeholder="Contoh: Rapat Rutin Warga & Arisan RT"
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
             />
           </div>
@@ -259,13 +345,13 @@ export function PengurusNotulenPanel({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Lokasi Rapat
+              Alamat / Lokasi Detail (Opsional)
             </label>
             <input
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              placeholder="Balai Warga Kelurahan Dinoyo"
+              placeholder="Contoh: Jl. Dinoyo Permai Blok A-05 (kosongkan jika sama dengan tuan rumah)"
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
             />
           </div>
@@ -279,7 +365,7 @@ export function PengurusNotulenPanel({
                 type="text"
                 value={leader}
                 onChange={(e) => setLeader(e.target.value)}
-                placeholder="Koordinator Divisi"
+                placeholder="Ketua RT / Tuan Rumah"
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
               />
             </div>
@@ -348,19 +434,21 @@ export function PengurusNotulenPanel({
               Arsip Notulen Tersimpan ({filteredNotulen.length})
             </div>
 
-            <select
-              aria-label="Filter divisi notulen"
-              value={filterDiv}
-              onChange={(e) => setFilterDiv(e.target.value as 'all' | DivisionId)}
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none"
-            >
-              <option value="all">Semua Divisi</option>
-              {divisions.map((div) => (
-                <option key={div.id} value={div.id}>
-                  {div.shortName}
-                </option>
-              ))}
-            </select>
+            {filterOptions.length > 1 && (
+              <select
+                aria-label="Filter kelompok notulen"
+                value={filterGroup}
+                onChange={(e) => setFilterGroup(e.target.value)}
+                className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none"
+              >
+                <option value="all">Semua Kelompok</option>
+                {filterOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div className="divide-y divide-slate-100 max-h-[620px] overflow-y-auto pr-1">
@@ -389,6 +477,9 @@ export function PengurusNotulenPanel({
                       <h3 className="mt-0.5 text-sm font-semibold text-slate-900 leading-snug">
                         {item.title}
                       </h3>
+                      <div className="mt-0.5 text-xs font-medium text-emerald-900">
+                        Tuan Rumah: {item.host || item.location}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">

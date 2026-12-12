@@ -1,6 +1,8 @@
 import {
   CalendarCheck2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Clock,
   MapPin,
@@ -8,8 +10,16 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { formatDateId, formatRelativeTime, getDivisionShortLabel } from '../lib/format';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  formatDateId,
+  formatMonthId,
+  formatRelativeTime,
+  getCurrentMonthKey,
+  getDivisionShortLabel,
+  getLatestMonthKey,
+  getTodayDateKey,
+} from '../lib/format';
 import type { AgendaItem, DivisionId, DivisionInfo, UserRole } from '../types';
 
 interface AgendaSectionProps {
@@ -66,11 +76,32 @@ export function AgendaSection({
   });
   const [rsvpSubmitting, setRsvpSubmitting] = useState(false);
   const [rsvpError, setRsvpError] = useState<string | null>(null);
+  const todayKey = getTodayDateKey();
   const [showCreateModal, setShowCreateModal] = useState(false);
+
+  const defaultCalendarMonth = useMemo(() => {
+    const upcoming = agenda
+      .filter((a) => a.date >= todayKey)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (upcoming.length > 0) return upcoming[0].date.slice(0, 7);
+    return getLatestMonthKey(
+      agenda.map((a) => a.date.slice(0, 7)),
+      getCurrentMonthKey()
+    );
+  }, [agenda, todayKey]);
+
+  const [calendarMonth, setCalendarMonth] = useState<string>(() => defaultCalendarMonth);
+  const [userPickedCalMonth, setUserPickedCalMonth] = useState(false);
+
+  useEffect(() => {
+    if (!userPickedCalMonth) {
+      setCalendarMonth(defaultCalendarMonth);
+    }
+  }, [defaultCalendarMonth, userPickedCalMonth]);
 
   // Create agenda form states
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState('2026-11-30');
+  const [date, setDate] = useState(() => getTodayDateKey());
   const [startTime, setStartTime] = useState('08:00');
   const [endTime, setEndTime] = useState('10:30');
   const [location, setLocation] = useState('');
@@ -81,10 +112,17 @@ export function AgendaSection({
   const [formError, setFormError] = useState<string | null>(null);
 
   const filteredAgenda = useMemo(() => {
-    return agenda.filter(
+    const list = agenda.filter(
       (item) => selectedDivision === 'all' || item.divisionId === selectedDivision
     );
-  }, [agenda, selectedDivision]);
+    const upcoming = list
+      .filter((a) => a.date >= todayKey)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+    const past = list
+      .filter((a) => a.date < todayKey)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime));
+    return [...upcoming, ...past];
+  }, [agenda, selectedDivision, todayKey]);
 
   const persistRsvpMap = (nextMap: Record<string, string>) => {
     setRsvpMap(nextMap);
@@ -206,13 +244,32 @@ export function AgendaSection({
     }
   };
 
-  // Compact November 2026 Calendar Matrix (Nov 1, 2026 is Sunday)
-  const novDays = Array.from({ length: 30 }, (_, i) => {
-    const dayNum = i + 1;
-    const dateKey = `2026-11-${String(dayNum).padStart(2, '0')}`;
-    const events = agenda.filter((a) => a.date === dateKey);
-    return { dayNum, dateKey, events };
-  });
+  // Dynamic Monthly Calendar Matrix
+  const stepCalendarMonth = (delta: -1 | 1) => {
+    const [yStr, mStr] = calendarMonth.split('-');
+    const y = Number(yStr) || new Date().getFullYear();
+    const m = (Number(mStr) || 1) - 1;
+    const nextDate = new Date(y, m + delta, 1);
+    const nextKey = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
+    setUserPickedCalMonth(true);
+    setCalendarMonth(nextKey);
+  };
+
+  const calendarMatrix = useMemo(() => {
+    const [yStr, mStr] = calendarMonth.split('-');
+    const year = Number(yStr) || new Date().getFullYear();
+    const monthIndex = Math.max(0, Math.min(11, (Number(mStr) || 1) - 1));
+    const firstWeekday = new Date(year, monthIndex, 1).getDay();
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+    const leadingBlanks = Array.from({ length: firstWeekday }, (_, i) => `blank-${i}`);
+    const days = Array.from({ length: daysInMonth }, (_, i) => {
+      const dayNum = i + 1;
+      const dateKey = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      const events = agenda.filter((a) => a.date === dateKey);
+      return { dayNum, dateKey, events };
+    });
+    return { leadingBlanks, days };
+  }, [calendarMonth, agenda]);
 
   return (
     <div className="space-y-8">
@@ -431,11 +488,31 @@ export function AgendaSection({
 
         {/* Mini Monthly Calendar Reference */}
         <aside className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h3 className="font-display text-sm font-semibold text-slate-900">
-              Kalender November 2026
-            </h3>
-            <span className="text-[11px] text-slate-500">{regionCode}</span>
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-slate-900">
+                Kalender {formatMonthId(calendarMonth)}
+              </h3>
+              <span className="text-[11px] text-slate-500">{regionCode}</span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => stepCalendarMonth(-1)}
+                aria-label="Bulan sebelumnya"
+                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => stepCalendarMonth(1)}
+                aria-label="Bulan berikutnya"
+                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              >
+                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <div className="mt-3 grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-slate-400">
@@ -449,9 +526,12 @@ export function AgendaSection({
           </div>
 
           <div className="mt-2 grid grid-cols-7 gap-1 text-center">
-            {novDays.map((d) => {
+            {calendarMatrix.leadingBlanks.map((key) => (
+              <div key={key} className="h-9" aria-hidden="true" />
+            ))}
+            {calendarMatrix.days.map((d) => {
               const hasEvent = d.events.length > 0;
-              const isToday = d.dayNum === 17;
+              const isToday = d.dateKey === todayKey;
               return (
                 <div
                   key={d.dateKey}
@@ -464,8 +544,8 @@ export function AgendaSection({
                     hasEvent
                       ? 'bg-emerald-800 text-white font-semibold'
                       : isToday
-                      ? 'bg-slate-100 text-slate-900 font-semibold border border-slate-300'
-                      : 'text-slate-600'
+                        ? 'bg-slate-100 text-slate-900 font-semibold border border-slate-300'
+                        : 'text-slate-600'
                   }`}
                 >
                   <span>{d.dayNum}</span>
@@ -481,7 +561,7 @@ export function AgendaSection({
             </div>
             <div className="flex items-center gap-2">
               <span className="w-3 h-3 rounded-sm bg-slate-100 border border-slate-300 inline-block" aria-hidden="true" />
-              <span>Hari ini (17 November 2026)</span>
+              <span>Hari ini ({formatDateId(todayKey)})</span>
             </div>
           </div>
         </aside>

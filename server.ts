@@ -882,59 +882,7 @@ function createSeedState(): RtSnapshotState {
         photoUrl: '/src/assets/images/koordinator_infrastruktur_1794982804740.jpg',
       },
     ],
-    activities: [
-      {
-        id: 'act-1',
-        title: 'Kerja Bakti Pembersihan Drainase & Peremajaan Taman Blok A–C',
-        category: 'Lingkungan',
-        divisionId: 'kebersihan',
-        date: '2026-11-22',
-        time: '07:00 – 10:00 WIB',
-        location: 'Sepanjang Jl. Anggrek & Taman Tengah RT 04',
-        summary:
-          'Pembersihan selokan sebelum puncak musim hujan serta penanaman 30 bibit pucuk merah di area fasum.',
-        details:
-          'Seluruh kepala keluarga diharapkan membawa peralatan kebersihan pribadi (sapu lidi, cangkul kecil, atau sarung tangan). Konsumsi pagi dan kantong sampah besar disediakan oleh Divisi Kebersihan mulai pukul 06:45 WIB di Balai Warga.',
-        coordinator: 'Bpk. Hendra Wijaya',
-        imageUrl: '/src/assets/images/kegiatan_kerja_bakti_1794973651734.jpg',
-        attendeesCount: 42,
-        status: 'Terjadwal',
-      },
-      {
-        id: 'act-2',
-        title: 'Posyandu Melati & Pemeriksaan Kesehatan Lansia Terpadu',
-        category: 'Kesehatan',
-        divisionId: 'sosial',
-        date: '2026-11-25',
-        time: '08:30 – 11:30 WIB',
-        location: 'Balai Warga RT 01 Dinoyo',
-        summary:
-          'Penimbangan balita, pemberian vitamin, serta cek tekanan darah dan gula darah gratis bekerja sama dengan Puskesmas Kelurahan.',
-        details:
-          'Warga lansia dan ibu balita dimohon membawa buku KIA atau kartu berobat masing-masing. Tim kader PKK RT 01 juga akan membagikan paket makanan tambahan bergizi untuk 28 balita terdaftar.',
-        coordinator: 'Ibu Ratna Sari',
-        imageUrl: '/src/assets/images/kegiatan_posyandu_1794973652119.jpg',
-        attendeesCount: 31,
-        status: 'Terjadwal',
-      },
-      {
-        id: 'act-3',
-        title: 'Evaluasi Sistem Patroli Malam & Pemasangan CCTV Titik Sudut Blok D',
-        category: 'Keamanan',
-        divisionId: 'keamanan',
-        date: '2026-11-15',
-        time: '19:30 – 21:00 WIB',
-        location: 'Pos Kamling Utama Gerbang Dinoyo',
-        summary:
-          'Penambahan dua unit kamera pengawas beresolusi tinggi serta pembaruan jadwal ronda akhir pekan bersama petugas keamanan.',
-        details:
-          'Pemasangan dua kamera night-vision di simpang Blok D dan area parkir tamu telah selesai diuji coba. Rekaman terhubung ke monitor Pos Kamling 24 jam untuk memastikan keamanan lingkungan.',
-        coordinator: 'Bpk. Rahmat Hidayat',
-        imageUrl: '/src/assets/images/kegiatan_ronda_malam_1794973653012.jpg',
-        attendeesCount: 19,
-        status: 'Selesai',
-      },
-    ],
+    activities: [],
     treasury: [
       {
         id: 'trx-101',
@@ -1272,77 +1220,7 @@ function createSeedState(): RtSnapshotState {
         ],
       },
     ],
-    agenda: [
-      {
-        id: 'agd-1',
-        title: 'Kerja Bakti Drainase & Penanaman Pohon',
-        date: '2026-11-22',
-        startTime: '07:00',
-        endTime: '10:00',
-        location: 'Jl. Anggrek & Taman Tengah',
-        divisionId: 'kebersihan',
-        category: 'Gotong Royong',
-        description:
-          'Pembersihan saluran air warga dan pemasangan 2 unit tempat sampah terpilah baru.',
-        rsvpCount: 38,
-        attendees: [
-          { id: 'att-1', name: 'Bpk. Kurniawan', block: 'Blok C-08', timestamp: '2026-11-16T08:15:00.000Z' },
-          { id: 'att-2', name: 'Ibu Melati Putri', block: 'Blok A-14', timestamp: '2026-11-16T09:40:00.000Z' },
-          { id: 'att-3', name: 'Bpk. Fajar Nugroho', block: 'Blok B-03', timestamp: '2026-11-17T07:20:00.000Z' },
-        ],
-      },
-      {
-        id: 'agd-2',
-        title: 'Posyandu Balita & Cek Kesehatan Lansia',
-        date: '2026-11-25',
-        startTime: '08:30',
-        endTime: '11:30',
-        location: 'Balai Warga RT 04',
-        divisionId: 'sosial',
-        category: 'Kesehatan',
-        description:
-          'Layanan rutin bulanan bersama kader PKK dan bidan Puskesmas Dinoyo.',
-        rsvpCount: 27,
-        attendees: [
-          { id: 'att-4', name: 'Ibu Ningsih', block: 'Blok A-02', timestamp: '2026-11-16T10:10:00.000Z' },
-          { id: 'att-5', name: 'Ibu Dewi Kartika', block: 'Blok B-05', timestamp: '2026-11-17T08:05:00.000Z' },
-        ],
-      },
-      {
-        id: 'agd-3',
-        title: 'Senam Pagi Bersama & Sarapan Sehat Warga',
-        date: '2026-11-29',
-        startTime: '06:30',
-        endTime: '08:30',
-        location: 'Lapangan Serbaguna RT 04',
-        divisionId: 'pemuda',
-        category: 'Olahraga',
-        description:
-          'Senam jantung sehat dipandu instruktur warga dilanjutkan ramah tamah.',
-        rsvpCount: 44,
-        attendees: [
-          { id: 'att-6', name: 'Sdr. Dimas Pratama', block: 'Blok D-04', timestamp: '2026-11-15T18:30:00.000Z' },
-          { id: 'att-7', name: 'Ibu Ratna Sari', block: 'Blok B-10', timestamp: '2026-11-16T14:20:00.000Z' },
-        ],
-      },
-      {
-        id: 'agd-4',
-        title: 'Musyawarah Warga & Laporan Kas Akhir Bulan',
-        date: '2026-12-05',
-        startTime: '19:30',
-        endTime: '21:30',
-        location: 'Balai Warga RT 04',
-        divisionId: 'keamanan',
-        category: 'Rapat Warga',
-        description:
-          'Pembahasan laporan kas 5 divisi, evaluasi usulan warga bulan November, dan persiapan libur akhir tahun.',
-        rsvpCount: 33,
-        attendees: [
-          { id: 'att-8', name: 'Bpk. H. Ahmad Fauzi', block: 'Blok A-01', timestamp: '2026-11-16T19:00:00.000Z' },
-          { id: 'att-9', name: 'Bpk. Bambang Sutrisno', block: 'Blok A-11', timestamp: '2026-11-16T19:15:00.000Z' },
-        ],
-      },
-    ],
+    agenda: [],
     news: [
       {
         id: 'news-1',
@@ -1385,28 +1263,30 @@ function createSeedState(): RtSnapshotState {
       {
         id: 'not-1',
         referenceCode: 'NOT-2026-11-01',
-        divisionId: 'kebersihan',
+        divisionId: 'Rapat Warga RT',
+        host: 'Rumah Bpk. H. Ahmad Fauzi',
         title: 'Rapat Koordinasi Drainase & Penjadwalan Kerja Bakti November',
         date: '2026-11-14',
         time: '19:30 – 21:00 WIB',
-        location: 'Balai Warga Kelurahan Dinoyo',
+        location: 'Blok A-01 (Rumah Bpk. H. Ahmad Fauzi)',
         leader: 'Bpk. Hendra Wijaya',
         noteTaker: 'Ibu Dewi Kartika',
         attendeesCount: 16,
         agendaTopics:
           'Evaluasi saluran air menjelang puncak musim hujan, kebutuhan karung sampah, dan pembagian regu kerja bakti Blok A–D.',
         decisions:
-          '1. Kerja bakti pembersihan drainase ditetapkan Minggu 22 November pukul 07:00 WIB.\n2. Pengadaan 2 unit tempat sampah terpilah ditempatkan di Taman Tengah.\n3. Jadwal angkut sampah organik tetap setiap Selasa & Jumat pagi.',
+          '1. Kerja bakti pembersihan drainase ditetapkan Minggu pagi pukul 07:00 WIB.\n2. Pengadaan 2 unit tempat sampah terpilah ditempatkan di Taman Tengah.\n3. Jadwal angkut sampah organik tetap setiap Selasa & Jumat pagi.',
         createdAt: '2026-11-14T14:30:00.000Z',
       },
       {
         id: 'not-2',
         referenceCode: 'NOT-2026-11-02',
-        divisionId: 'keamanan',
+        divisionId: 'Pertemuan Bapak-Bapak',
+        host: 'Rumah Bpk. Rahmat Hidayat',
         title: 'Evaluasi Titik Blind-Spot CCTV & Jadwal Patroli Malam',
         date: '2026-11-11',
         time: '20:00 – 21:30 WIB',
-        location: 'Pos Kamling Utama RT 01',
+        location: 'Blok D-02 (Rumah Bpk. Rahmat Hidayat)',
         leader: 'Bpk. Rahmat Hidayat',
         noteTaker: 'Bpk. H. Ahmad Fauzi',
         attendeesCount: 12,
@@ -1419,35 +1299,37 @@ function createSeedState(): RtSnapshotState {
       {
         id: 'not-3',
         referenceCode: 'NOT-2026-11-03',
-        divisionId: 'sosial',
+        divisionId: 'Pertemuan Ibu-Ibu / PKK',
+        host: 'Rumah Ibu Ratna Sari',
         title: 'Persiapan Posyandu Melati & Paket Gizi Balita November',
         date: '2026-11-09',
         time: '16:00 – 17:30 WIB',
-        location: 'Balai Warga Kelurahan Dinoyo',
+        location: 'Blok B-10 (Rumah Ibu Ratna Sari)',
         leader: 'Ibu Ratna Sari',
         noteTaker: 'Ibu Dewi Kartika',
         attendeesCount: 11,
         agendaTopics:
           'Pendataan balita & lansia penerima cek kesehatan, koordinasi kader PKK dengan bidan Puskesmas, serta menu PMT.',
         decisions:
-          '1. Posyandu & cek gula darah lansia digelar 25 November pukul 08:30–11:30 WIB.\n2. Kader menyiapkan 28 paket makanan tambahan bergizi untuk balita terdaftar.\n3. Warga lansia diimbau membawa buku pemeriksaan atau kartu berobat.',
+          '1. Posyandu & cek gula darah lansia digelar pukul 08:30–11:30 WIB.\n2. Kader menyiapkan 28 paket makanan tambahan bergizi untuk balita terdaftar.\n3. Warga lansia diimbau membawa buku pemeriksaan atau kartu berobat.',
         createdAt: '2026-11-09T11:00:00.000Z',
       },
       {
         id: 'not-4',
         referenceCode: 'NOT-2026-11-04',
-        divisionId: 'infrastruktur',
+        divisionId: 'Musyawarah Pengurus',
+        host: 'Rumah Bpk. Agus Santoso',
         title: 'Survei Penggantian Lampu PJU Gang Anggrek Blok C',
         date: '2026-11-06',
         time: '19:30 – 20:45 WIB',
-        location: 'Balai Warga Kelurahan Dinoyo',
+        location: 'Blok C-04 (Rumah Bpk. Agus Santoso)',
         leader: 'Bpk. Agus Santoso',
         noteTaker: 'Bpk. Bambang Sutrisno',
         attendeesCount: 9,
         agendaTopics:
           'Tindak lanjut usulan warga USL-2026-014 terkait 4 titik lampu PJU mati dan pengecekan kabel tiang penerangan.',
         decisions:
-          '1. Mengganti 4 unit lampu LED PJU 40W lengkap dengan sensor otomatis.\n2. Pekerjaan dijadwalkan selesai dalam pekan ketiga November.\n3. Anggaran dicatat transparan di kas Divisi Infrastruktur.',
+          '1. Mengganti 4 unit lampu LED PJU 40W lengkap dengan sensor otomatis.\n2. Pekerjaan dijadwalkan selesai dalam pekan ketiga November.\n3. Anggaran dicatat transparan pada laporan warga.',
         createdAt: '2026-11-06T14:00:00.000Z',
       },
     ],
@@ -1716,6 +1598,22 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
   if (!Array.isArray(parsed.notulen)) {
     parsed.notulen = seedRef.notulen;
     mutated = true;
+  } else {
+    parsed.notulen = parsed.notulen.map((item) => {
+      if (item.host) return item;
+      const seedMatch = seedRef.notulen.find((s) => s.id === item.id);
+      if (seedMatch) {
+        mutated = true;
+        return {
+          ...item,
+          host: seedMatch.host,
+          divisionId: item.divisionId && !['kebersihan', 'keamanan', 'sosial', 'pemuda', 'infrastruktur'].includes(item.divisionId)
+            ? item.divisionId
+            : seedMatch.divisionId,
+        };
+      }
+      return item;
+    });
   }
   if (!Array.isArray(parsed.officials) || parsed.officials.length === 0) {
     parsed.officials = seedRef.officials;
@@ -1752,20 +1650,29 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
     }
     return div;
   });
-  if (Array.isArray(parsed.activities)) {
-    parsed.activities = parsed.activities.map((act) => {
-      const loc = act.location
-        .replace(/RT 04 Harmoni/gi, 'RT 01 Dinoyo')
-        .replace(/Harmoni/gi, 'Dinoyo');
-      const det = act.details.replace(/Harmoni/gi, 'Dinoyo');
-      if (loc !== act.location || det !== act.details) {
-        mutated = true;
-        return { ...act, location: loc, details: det };
-      }
-      return act;
-    });
+  if (Array.isArray(parsed.activities) && parsed.activities.length > 0) {
+    const LEGACY_ACT_IDS = new Set(['act-1', 'act-2', 'act-3']);
+    const cleanedActivities = parsed.activities.filter((act) => !LEGACY_ACT_IDS.has(act.id));
+    if (cleanedActivities.length !== parsed.activities.length) {
+      parsed.activities = cleanedActivities;
+      mutated = true;
+    }
   }
   if (Array.isArray(parsed.agenda)) {
+    const LEGACY_SEED_AGENDAS: Record<string, string> = {
+      'agd-1': 'Kerja Bakti Drainase & Penanaman Pohon',
+      'agd-2': 'Posyandu Balita & Cek Kesehatan Lansia',
+      'agd-3': 'Senam Pagi Bersama & Sarapan Sehat Warga',
+      'agd-4': 'Musyawarah Warga & Laporan Kas Akhir Bulan',
+    };
+    const cleanedAgenda = parsed.agenda.filter(
+      (agd) => LEGACY_SEED_AGENDAS[agd.id] !== agd.title
+    );
+    if (cleanedAgenda.length !== parsed.agenda.length) {
+      parsed.agenda = cleanedAgenda;
+      mutated = true;
+    }
+
     parsed.agenda = parsed.agenda.map((agd) => {
       const desc = agd.description.replace(/Harmoni/gi, 'Dinoyo');
       const loc = agd.location.replace(/Harmoni/gi, 'Dinoyo');
@@ -1775,9 +1682,8 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
         next = { ...next, description: desc, location: loc };
       }
       if (Array.isArray(next.attendees)) return next;
-      const match = seedRef.agenda.find((s) => s.id === next.id);
       mutated = true;
-      return { ...next, attendees: match?.attendees || [] };
+      return { ...next, attendees: [] };
     });
   }
   if (!Array.isArray(parsed.notifications)) {
@@ -4207,7 +4113,7 @@ app.post('/api/agenda', requirePengurusPermission('tambah_agenda'), async (req, 
     location: location.slice(0, 100),
     divisionId,
     category: (body.category || 'Kegiatan RT').trim().slice(0, 40),
-    description: (body.description || 'Agenda resmi warga RT 04/RW 07.').trim().slice(0, 300),
+    description: (body.description || `Agenda resmi warga ${state.siteSettings.regionCode}.`).trim().slice(0, 300),
     rsvpCount: 1,
   };
 
@@ -4372,6 +4278,22 @@ app.delete('/api/agenda/:id', requirePengurusPermission('tambah_agenda'), (req, 
   });
 
   res.json({ ok: true, agendaId: id });
+});
+
+app.delete('/api/agenda/mockups/all', requirePengurusPermission('tambah_agenda'), (_req, res) => {
+  const MOCK_IDS = new Set(['agd-1', 'agd-2', 'agd-3', 'agd-4']);
+  const removedIds = state.agenda.filter((a) => MOCK_IDS.has(a.id)).map((a) => a.id);
+  if (removedIds.length > 0) {
+    state.agenda = state.agenda.filter((a) => !MOCK_IDS.has(a.id));
+    saveState(state);
+    for (const agendaId of removedIds) {
+      broadcastEvent({
+        type: 'agenda:deleted',
+        payload: { agendaId },
+      });
+    }
+  }
+  res.json({ ok: true, removedCount: removedIds.length, removedIds });
 });
 
 app.get('/api/news/:id/image', (req, res) => {
@@ -4545,6 +4467,7 @@ app.delete('/api/news/:id', requirePengurusPermission('buat_berita'), (req, res)
 app.post('/api/notulen', requirePengurusPermission('kelola_notulen'), (req, res) => {
   const body = (req.body || {}) as Partial<{
     divisionId: DivisionId;
+    host: string;
     title: string;
     date: string;
     time: string;
@@ -4558,30 +4481,29 @@ app.post('/api/notulen', requirePengurusPermission('kelola_notulen'), (req, res)
 
   const title = (body.title || '').trim();
   const date = (body.date || '').trim();
+  const host = (body.host || '').trim().slice(0, 120);
+  const divisionId = (body.divisionId || 'Rapat Warga RT').trim().slice(0, 60);
   const agendaTopics = (body.agendaTopics || '').trim();
   const decisions = (body.decisions || '').trim();
 
-  if (!isValidDivision(body.divisionId)) {
-    res.status(400).json({ error: 'Divisi rapat tidak valid.' });
-    return;
-  }
   if (!title || !date || !decisions) {
     res.status(400).json({ error: 'Judul rapat, tanggal, dan hasil keputusan wajib diisi.' });
     return;
   }
 
   const now = new Date().toISOString();
-  const monthTag = date.slice(0, 7) || '2026-11';
+  const monthTag = date.slice(0, 7) || new Date().toISOString().slice(0, 7);
   const seq = String(state.notulen.length + 1).padStart(2, '0');
   const notulenItem: MeetingNoteItem = {
     id: `not-${Date.now()}`,
     referenceCode: `NOT-${monthTag}-${seq}`,
-    divisionId: body.divisionId,
+    divisionId,
+    host: host || undefined,
     title: title.slice(0, 140),
     date,
     time: (body.time || '19:30 – 21:00 WIB').trim().slice(0, 40),
-    location: (body.location || state.siteSettings.locationName || 'Balai Warga').trim().slice(0, 100),
-    leader: (body.leader || 'Koordinator Divisi').trim().slice(0, 80),
+    location: (body.location || host || state.siteSettings.locationName || 'Rumah Warga').trim().slice(0, 100),
+    leader: (body.leader || 'Ketua / Pengurus RT').trim().slice(0, 80),
     noteTaker: (body.noteTaker || 'Sekretaris RT').trim().slice(0, 80),
     attendeesCount: Math.max(0, Math.round(Number(body.attendeesCount) || 0)),
     agendaTopics: (agendaTopics || title).slice(0, 1000),
@@ -4613,6 +4535,7 @@ app.patch('/api/notulen/:id', requirePengurusPermission('kelola_notulen'), (req,
   const existing = state.notulen[idx];
   const body = (req.body || {}) as Partial<{
     divisionId: DivisionId;
+    host: string;
     title: string;
     date: string;
     time: string;
@@ -4624,12 +4547,7 @@ app.patch('/api/notulen/:id', requirePengurusPermission('kelola_notulen'), (req,
     decisions: string;
   }>;
 
-  const divisionId = body.divisionId ?? existing.divisionId;
-  if (!isValidDivision(divisionId)) {
-    res.status(400).json({ error: 'Divisi rapat tidak valid.' });
-    return;
-  }
-
+  const divisionId = ((body.divisionId ?? existing.divisionId) || 'Rapat Warga RT').trim().slice(0, 60);
   const title = (body.title ?? existing.title).trim();
   const date = (body.date ?? existing.date).trim();
   const decisions = (body.decisions ?? existing.decisions).trim();
@@ -4638,14 +4556,18 @@ app.patch('/api/notulen/:id', requirePengurusPermission('kelola_notulen'), (req,
     return;
   }
 
+  const nextHost =
+    body.host !== undefined ? body.host.trim().slice(0, 120) || undefined : existing.host;
+
   const updated: MeetingNoteItem = {
     ...existing,
     divisionId,
+    host: nextHost,
     title: title.slice(0, 140),
     date,
     time: ((body.time ?? existing.time) || '19:30 – 21:00 WIB').trim().slice(0, 40),
-    location: ((body.location ?? existing.location) || state.siteSettings.locationName).trim().slice(0, 100),
-    leader: ((body.leader ?? existing.leader) || 'Koordinator Divisi').trim().slice(0, 80),
+    location: ((body.location ?? existing.location) || nextHost || state.siteSettings.locationName).trim().slice(0, 100),
+    leader: ((body.leader ?? existing.leader) || 'Ketua / Pengurus RT').trim().slice(0, 80),
     noteTaker: ((body.noteTaker ?? existing.noteTaker) || 'Sekretaris RT').trim().slice(0, 80),
     attendeesCount:
       body.attendeesCount !== undefined

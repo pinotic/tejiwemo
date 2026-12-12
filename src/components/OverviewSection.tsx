@@ -1,4 +1,6 @@
 import {
+  Calendar,
+  MapPin,
   ArrowRight,
   CheckCircle2,
   ChevronLeft,
@@ -9,6 +11,7 @@ import {
   Newspaper,
   PhoneCall,
   ShieldAlert,
+  Users,
   Wallet,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -17,10 +20,13 @@ import {
   formatDateId,
   formatMonthId,
   formatRelativeTime,
+  getCurrentMonthKey,
   getDivisionShortLabel,
+  getLatestMonthKey,
   getMonthKey,
   getProposalStepIndex,
   getStatusMeta,
+  getTodayDateKey,
   PROPOSAL_STEPS,
 } from '../lib/format';
 import type { RtSnapshotState, UserRole } from '../types';
@@ -37,8 +43,6 @@ interface OverviewSectionProps {
   onSelectProposal: (proposalId: string) => void;
   onOpenProposalForm: () => void;
 }
-
-const CURRENT_MONTH = '2026-11';
 
 function getInitials(name: string): string {
   const cleaned = name
@@ -161,21 +165,45 @@ export function OverviewSection({
     setActiveSlide(closestIdx);
   };
 
+  const todayKey = getTodayDateKey();
+  const activeKasMonth = useMemo(
+    () =>
+      getLatestMonthKey(
+        [
+          ...(state.divisionReports || []).map((r) => r.monthKey),
+          ...state.treasury.map((t) => getMonthKey(t.date)),
+        ],
+        getCurrentMonthKey()
+      ),
+    [state.divisionReports, state.treasury]
+  );
+
+  const featuredAgenda = useMemo(() => {
+    if (!state.agenda || state.agenda.length === 0) return undefined;
+    const upcoming = state.agenda
+      .filter((a) => a.date >= todayKey)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+    if (upcoming.length > 0) return upcoming[0];
+    const past = [...state.agenda].sort(
+      (a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime)
+    );
+    return past[0];
+  }, [state.agenda, todayKey]);
+
   const activeProposals = state.proposals.filter(
     (p) => p.status !== 'Selesai' && p.status !== 'Ditolak'
   );
   const completedProposals = state.proposals.filter(
     (p) => p.status === 'Selesai'
   );
-  const featuredActivity = state.activities[0];
   const leadNews = state.news[0];
   const secondaryNews = state.news.slice(1, 3);
 
   const monthlyTransactions = state.treasury.filter(
-    (t) => getMonthKey(t.date) === CURRENT_MONTH
+    (t) => getMonthKey(t.date) === activeKasMonth
   );
   const monthlyReports = (state.divisionReports || []).filter(
-    (r) => r.monthKey === CURRENT_MONTH
+    (r) => r.monthKey === activeKasMonth
   );
   const reportedCount = state.divisions.filter(
     (d) =>
@@ -508,7 +536,7 @@ export function OverviewSection({
         className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200"
       >
         <div className="p-4 sm:p-5">
-          <div className="text-xs text-slate-500">Kas {formatMonthId(CURRENT_MONTH)}</div>
+          <div className="text-xs text-slate-500">Kas {formatMonthId(activeKasMonth)}</div>
           <div className="mt-1 font-mono text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
             {reportedCount}/{state.divisions.length} Divisi
           </div>
@@ -522,7 +550,7 @@ export function OverviewSection({
         <div className="p-4 sm:p-5">
           <div className="text-xs text-slate-500">Agenda Terdekat</div>
           <div className="mt-1 font-mono text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
-            {state.agenda[0] ? formatDateId(state.agenda[0].date) : '-'}
+            {featuredAgenda ? formatDateId(featuredAgenda.date) : '-'}
           </div>
         </div>
         <div className="p-4 sm:p-5">
@@ -540,7 +568,7 @@ export function OverviewSection({
         divisionReports={state.divisionReports || []}
         proposals={state.proposals}
         agenda={state.agenda}
-        monthKey={CURRENT_MONTH}
+        monthKey={activeKasMonth}
       />
 
       {/* Compact Proposal Tracker + Next Activity Snapshot */}
@@ -626,45 +654,94 @@ export function OverviewSection({
           </div>
         </div>
 
-        {/* Featured Activity Visual Tile */}
-        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-          {featuredActivity ? (
-            <>
-              <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
-                {featuredActivity.imageUrl && (
-                  <img
-                    src={featuredActivity.imageUrl}
-                    alt={featuredActivity.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
-                <div className="absolute bottom-0 left-0 right-0 p-4 text-white">
-                  <div className="text-[11px] text-emerald-200 font-medium">
-                    {formatDateId(featuredActivity.date)} · {featuredActivity.time}
+        {/* Agenda Terdekat (Real Data from Agenda) */}
+        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <h2 className="font-display text-base font-bold text-slate-900">
+                Agenda Terdekat
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('agenda')}
+                className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap shrink-0"
+              >
+                Semua Agenda →
+              </button>
+            </div>
+
+            {featuredAgenda ? (
+              <div className="mt-4 space-y-3">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-12 h-12 rounded-lg bg-emerald-50 border border-emerald-200 flex flex-col items-center justify-center shrink-0">
+                    <span className="text-[10px] font-semibold uppercase text-emerald-800">
+                      {new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(
+                        new Date(`${featuredAgenda.date}T00:00:00`)
+                      )}
+                    </span>
+                    <span className="font-mono text-lg font-bold text-slate-900 leading-none tabular-nums">
+                      {new Date(`${featuredAgenda.date}T00:00:00`).getDate()}
+                    </span>
                   </div>
-                  <h3 className="mt-0.5 font-display text-sm font-bold leading-snug line-clamp-2">
-                    {featuredActivity.title}
-                  </h3>
+
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                      <span className="font-semibold text-emerald-800">
+                        {getDivisionShortLabel(featuredAgenda.divisionId, state.divisions)}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{featuredAgenda.category}</span>
+                    </div>
+                    <h3 className="mt-0.5 font-display text-sm font-bold text-slate-900 leading-snug line-clamp-2">
+                      {featuredAgenda.title}
+                    </h3>
+                  </div>
+                </div>
+
+                {featuredAgenda.description && (
+                  <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                    {featuredAgenda.description}
+                  </p>
+                )}
+
+                <div className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-600">
+                  <div className="flex items-center gap-2 font-mono tabular-nums">
+                    <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                    <span>
+                      {formatDateId(featuredAgenda.date)} · {featuredAgenda.startTime}–
+                      {featuredAgenda.endTime} WIB
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{featuredAgenda.location}</span>
+                  </div>
+                  <div className="flex items-center gap-2 tabular-nums">
+                    <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                    <span>{featuredAgenda.rsvpCount} warga terkonfirmasi hadir</span>
+                  </div>
                 </div>
               </div>
-              <div className="p-4 flex items-center justify-between gap-3">
-                <span className="text-xs text-slate-600 truncate">
-                  {featuredActivity.location}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('agenda')}
-                  className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap shrink-0"
-                >
-                  Agenda →
-                </button>
+            ) : (
+              <div className="py-10 text-center space-y-2">
+                <Calendar className="w-6 h-6 text-slate-300 mx-auto" aria-hidden="true" />
+                <p className="text-sm text-slate-500">Belum ada agenda kegiatan terjadwal.</p>
               </div>
-            </>
-          ) : (
-            <div className="p-6 text-sm text-slate-500">Belum ada kegiatan.</div>
-          )}
+            )}
+          </div>
+
+          <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+            <span className="text-[11px] text-slate-500 tabular-nums">
+              {state.agenda.length} agenda tercatat
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('agenda')}
+              className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap shrink-0"
+            >
+              Lihat Kalender Agenda →
+            </button>
+          </div>
         </div>
       </section>
     </div>

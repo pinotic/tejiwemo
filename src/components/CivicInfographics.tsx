@@ -1,5 +1,11 @@
 import { Clock } from 'lucide-react';
-import { formatMonthId, formatRupiah, getMonthKey, getStatusMeta } from '../lib/format';
+import {
+  formatMonthId,
+  formatRupiah,
+  getMonthKey,
+  getStatusMeta,
+  getTodayDateKey,
+} from '../lib/format';
 import type {
   AgendaItem,
   DivisionCashReport,
@@ -181,8 +187,17 @@ export function CivicInfographics({
   const gaugeCircumference = 2 * Math.PI * gaugeRadius;
   const gaugeDash = (reportPct / 100) * gaugeCircumference;
 
-  // 3. Agenda RSVP Bars
-  const maxRsvp = Math.max(1, ...agenda.map((a) => a.rsvpCount));
+  // 3. Agenda RSVP Bars (upcoming first, fallback to latest past)
+  const todayKey = getTodayDateKey();
+  const prioritizedAgenda = [
+    ...agenda
+      .filter((a) => a.date >= todayKey)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)),
+    ...agenda
+      .filter((a) => a.date < todayKey)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime)),
+  ].slice(0, 3);
+  const maxRsvp = Math.max(1, ...prioritizedAgenda.map((a) => a.rsvpCount));
 
   return (
     <section aria-label="Infografis RT 01" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -311,22 +326,30 @@ export function CivicInfographics({
             <div className="text-xs font-semibold text-slate-900">
               Partisipasi Agenda
             </div>
-            {agenda.slice(0, 3).map((item) => (
-              <div key={item.id} className="space-y-1">
-                <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="text-slate-600 truncate">{item.title}</span>
-                  <span className="font-mono font-semibold text-slate-900 tabular-nums shrink-0">
-                    {item.rsvpCount}
-                  </span>
+            {prioritizedAgenda.length === 0 ? (
+              <p className="text-xs text-slate-500 py-1">
+                Belum ada agenda terjadwal.
+              </p>
+            ) : (
+              prioritizedAgenda.map((item) => (
+                <div key={item.id} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-600 truncate">{item.title}</span>
+                    <span className="font-mono font-semibold text-slate-900 tabular-nums shrink-0">
+                      {item.rsvpCount}
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-slate-100 rounded-sm overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-700 rounded-sm"
+                      style={{
+                        width: `${Math.max(12, Math.round((item.rsvpCount / maxRsvp) * 100))}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="h-1.5 bg-slate-100 rounded-sm overflow-hidden">
-                  <div
-                    className="h-full bg-emerald-700 rounded-sm"
-                    style={{ width: `${Math.max(12, Math.round((item.rsvpCount / maxRsvp) * 100))}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>

@@ -143,6 +143,7 @@ export interface MeetingNoteItem {
   id: string;
   referenceCode: string;
   divisionId: DivisionId;
+  host?: string;
   title: string;
   date: string;
   time: string;

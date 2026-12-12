@@ -33,6 +33,7 @@ import {
   formatRupiah,
   getDivisionShortLabel,
   getStatusMeta,
+  getTodayDateKey,
   PROPOSAL_STEPS,
 } from '../lib/format';
 import { compressImageFile } from '../lib/imageUpload';
@@ -163,7 +164,7 @@ export function PengurusDashboardPanel({
   // Laporan Kas Divisi states
   const [editingReportId, setEditingReportId] = useState<string | null>(null);
   const [repDivision, setRepDivision] = useState<DivisionId>(divisions[0]?.id || 'kebersihan');
-  const [repDate, setRepDate] = useState('2026-11-29');
+  const [repDate, setRepDate] = useState(() => getTodayDateKey());
   const [repOpeningOverride, setRepOpeningOverride] = useState(false);
   const [repOpeningInput, setRepOpeningInput] = useState('0');
   const [repIncomes, setRepIncomes] = useState<CashLineDraft[]>(() => [makeBlankCashLine('in')]);
@@ -197,7 +198,7 @@ export function PengurusDashboardPanel({
   // Tambah / Edit Agenda states
   const [editingAgdId, setEditingAgdId] = useState<string | null>(null);
   const [agdTitle, setAgdTitle] = useState('');
-  const [agdDate, setAgdDate] = useState('2026-11-30');
+  const [agdDate, setAgdDate] = useState(() => getTodayDateKey());
   const [agdStart, setAgdStart] = useState('08:00');
   const [agdEnd, setAgdEnd] = useState('10:00');
   const [agdLocation, setAgdLocation] = useState('');
@@ -345,7 +346,7 @@ export function PengurusDashboardPanel({
       if (dCmp !== 0) return dCmp;
       return a.updatedAt.localeCompare(b.updatedAt);
     });
-  const targetMonthKey = (repDate || '2026-11-29').slice(0, 7);
+  const targetMonthKey = (repDate || getTodayDateKey()).slice(0, 7);
   const editingExistingReport = editingReportId
     ? divisionReports.find((r) => r.id === editingReportId)
     : undefined;
@@ -381,7 +382,7 @@ export function PengurusDashboardPanel({
   // --- Laporan Kas Divisi Handlers ---
   const resetKasForm = () => {
     setEditingReportId(null);
-    setRepDate('2026-11-29');
+    setRepDate(getTodayDateKey());
     setRepOpeningOverride(false);
     setRepOpeningInput('0');
     setRepIncomes([makeBlankCashLine('in')]);
@@ -684,7 +685,7 @@ export function PengurusDashboardPanel({
   const resetAgendaForm = () => {
     setEditingAgdId(null);
     setAgdTitle('');
-    setAgdDate('2026-11-30');
+    setAgdDate(getTodayDateKey());
     setAgdStart('08:00');
     setAgdEnd('10:00');
     setAgdLocation('');
@@ -761,6 +762,31 @@ export function PengurusDashboardPanel({
         kind: 'err',
         text: err instanceof Error ? err.message : 'Gagal menghapus agenda',
       });
+    }
+  };
+
+  const legacyAgendaCount = agenda.filter((item) =>
+    ['agd-1', 'agd-2', 'agd-3', 'agd-4'].includes(item.id)
+  ).length;
+
+  const handleClearMockupAgendas = async () => {
+    setAgdFeedback(null);
+    setAgdSubmitting(true);
+    try {
+      const res = await authFetch('/api/agenda/mockups/all', { method: 'DELETE' });
+      const data = (await res.json()) as { error?: string; removedCount?: number };
+      if (!res.ok) throw new Error(data.error || 'Gagal menghapus agenda contoh');
+      setAgdFeedback({
+        kind: 'ok',
+        text: `${data.removedCount ?? 0} agenda contoh bawaan berhasil dihapus.`,
+      });
+    } catch (err) {
+      setAgdFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal menghapus agenda contoh',
+      });
+    } finally {
+      setAgdSubmitting(false);
     }
   };
 
@@ -2186,8 +2212,21 @@ export function PengurusDashboardPanel({
           </form>
 
           <div className="lg:col-span-6 lg:border-l lg:border-slate-100 lg:pl-6 space-y-3">
-            <div className="text-xs font-semibold text-slate-800">
-              Agenda Terjadwal &amp; Daftar Hadir ({agenda.length})
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-slate-800">
+                Agenda Terjadwal &amp; Daftar Hadir ({agenda.length})
+              </div>
+              {legacyAgendaCount > 0 && (
+                <button
+                  type="button"
+                  disabled={agdSubmitting}
+                  onClick={handleClearMockupAgendas}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg disabled:opacity-50"
+                >
+                  <Trash2 className="w-3 h-3" aria-hidden="true" />
+                  <span>Hapus Agenda Contoh ({legacyAgendaCount})</span>
+                </button>
+              )}
             </div>
             <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto pr-1">
               {agenda.map((item) => {
@@ -4026,7 +4065,7 @@ export const PENGURUS_TOOL_ITEMS: Array<{
   {
     id: 'kelola_notulen',
     label: 'Notulen Rapat',
-    description: 'Catat, edit & arsipkan notulen rapat per divisi',
+    description: 'Catat, edit & arsipkan notulen rapat warga & tuan rumah',
     icon: FileText,
   },
   {
