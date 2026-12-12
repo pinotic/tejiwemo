@@ -693,13 +693,18 @@ function escapeHtmlAttr(value: string): string {
 }
 
 function resolveRequestOrigin(req: express.Request): string {
+  const host =
+    (req.headers['x-forwarded-host'] as string | undefined)
+      ?.split(',')[0]
+      ?.trim() ||
+    req.get('host') ||
+    'localhost:3000';
+  const isLocalHost = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host);
   const protoHeader = (req.headers['x-forwarded-proto'] as string | undefined)
     ?.split(',')[0]
-    ?.trim();
-  const proto = protoHeader || req.protocol || 'https';
-  const host = (req.headers['x-forwarded-host'] as string | undefined)
-    ?.split(',')[0]
-    ?.trim() || req.get('host') || 'localhost:3000';
+    ?.trim()
+    ?.toLowerCase();
+  const proto = isLocalHost ? protoHeader || req.protocol || 'http' : 'https';
   return `${proto}://${host}`;
 }
 
@@ -731,6 +736,15 @@ function resolvePublicAssetPath(rawPath: string): string | null {
   return null;
 }
 
+function inferImageMimeType(rawUrl: string | undefined): string {
+  if (!rawUrl) return 'image/jpeg';
+  const trimmed = rawUrl.trim().toLowerCase();
+  if (trimmed.startsWith('data:image/png') || /\.png(\?|$)/.test(trimmed)) return 'image/png';
+  if (trimmed.startsWith('data:image/webp') || /\.webp(\?|$)/.test(trimmed)) return 'image/webp';
+  if (trimmed.startsWith('data:image/gif') || /\.gif(\?|$)/.test(trimmed)) return 'image/gif';
+  return 'image/jpeg';
+}
+
 function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string {
   const origin = resolveRequestOrigin(req);
   const beritaId =
@@ -739,7 +753,10 @@ function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string 
     ? state.news.find((n) => n.id === beritaId)
     : undefined;
 
-  const fallbackLogoUrl = `${origin}/assets/aistudio/500309821_1300971965363211_2221899409798109426_n__1__55125c15.png`;
+  const hasCompactFallback = Boolean(resolvePublicAssetPath('/assets/og-fallback.jpg'));
+  const fallbackLogoUrl = hasCompactFallback
+    ? `${origin}/assets/og-fallback.jpg`
+    : `${origin}/assets/aistudio/500309821_1300971965363211_2221899409798109426_n__1__55125c15.png`;
 
   const title = newsItem
     ? `${newsItem.title} — ${state.siteSettings.webTitle} ${state.siteSettings.regionCode}`
@@ -747,9 +764,26 @@ function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string 
   const description = newsItem
     ? (newsItem.summary || newsItem.content || '').replace(/\s+/g, ' ').trim().slice(0, 180)
     : `Portal Warga ${state.siteSettings.regionIdentity}: berita warga, kas setiap divisi, form & progress usulan warga, agenda, dan notifikasi real-time.`;
+
+  const imgVersion = newsItem
+    ? crypto
+        .createHash('md5')
+        .update(`${newsItem.publishedAt}:${newsItem.imageUrl || ''}`)
+        .digest('hex')
+        .slice(0, 8)
+    : '';
   const imageUrl = newsItem
-    ? `${origin}/api/news/${encodeURIComponent(newsItem.id)}/image`
+    ? `${origin}/api/news/${encodeURIComponent(newsItem.id)}/image?v=${imgVersion}`
     : fallbackLogoUrl;
+  const imageType = newsItem
+    ? newsItem.imageUrl
+      ? inferImageMimeType(newsItem.imageUrl)
+      : hasCompactFallback
+        ? 'image/jpeg'
+        : 'image/png'
+    : hasCompactFallback
+      ? 'image/jpeg'
+      : 'image/png';
   const ogType = newsItem ? 'article' : 'website';
   const pageUrl = newsItem
     ? `${origin}/?berita=${encodeURIComponent(newsItem.id)}`
@@ -758,7 +792,9 @@ function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string 
   const safeTitle = escapeHtmlAttr(title);
   const safeDesc = escapeHtmlAttr(description);
   const safeImage = escapeHtmlAttr(imageUrl);
+  const safeImageType = escapeHtmlAttr(imageType);
   const safeImageAlt = escapeHtmlAttr(newsItem ? newsItem.title : state.siteSettings.webTitle);
+  const safeSiteName = escapeHtmlAttr(`${state.siteSettings.webTitle} · ${state.siteSettings.regionCode}`);
   const safeUrl = escapeHtmlAttr(pageUrl);
 
   let html = rawHtml;
@@ -779,10 +815,17 @@ function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string 
     /<meta\s+property="og:type"[\s\S]*?\/>/i,
     () => `<meta property="og:type" content="${ogType}" />`
   );
+  html = html.replace(/\s*<meta\s+property="og:(?:url|site_name|image[^"]*)"[\s\S]*?\/>/gi, '');
+  html = html.replace(/\s*<meta\s+name="twitter:(?:title|description|image[^"]*)"[\s\S]*?\/>/gi, '');
 
   const extraMeta = [
+    `<meta property="og:site_name" content="${safeSiteName}" />`,
     `<meta property="og:url" content="${safeUrl}" />`,
     `<meta property="og:image" content="${safeImage}" />`,
+    `<meta property="og:image:secure_url" content="${safeImage}" />`,
+    `<meta property="og:image:type" content="${safeImageType}" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
     `<meta property="og:image:alt" content="${safeImageAlt}" />`,
     `<meta name="twitter:title" content="${safeTitle}" />`,
     `<meta name="twitter:description" content="${safeDesc}" />`,
@@ -3025,7 +3068,12 @@ app.patch('/api/officials/:id', requirePengurusPermission('edit_pengurus'), (req
     ...existing,
     name: name.slice(0, 80),
     position: position.slice(0, 60),
-    roleGroup: body.roleGroup === 'koordinator' ? 'koordinator' : existing.roleGroup,
+    roleGroup:
+      body.roleGroup === 'koordinator'
+        ? 'koordinator'
+        : body.roleGroup === 'inti'
+          ? 'inti'
+          : existing.roleGroup,
     block: ((body.block ?? existing.block) || 'RT 01 / RW 05 · Dinoyo').trim().slice(0, 60),
     schedule: ((body.schedule ?? existing.schedule) || 'Layanan Warga').trim().slice(0, 90),
     photoUrl: sanitizedPhoto,
@@ -4243,7 +4291,7 @@ app.delete('/api/agenda/mockups/all', requirePengurusPermission('tambah_agenda')
   res.json({ ok: true, removedCount: removedIds.length, removedIds });
 });
 
-app.get('/api/news/:id/image', (req, res) => {
+app.get('/api/news/:id/image', async (req, res) => {
   const { id } = req.params;
   const item = state.news.find((n) => n.id === id);
   if (!item) {
@@ -4264,6 +4312,22 @@ app.get('/api/news/:id/image', (req, res) => {
   }
 
   if (/^https?:\/\//i.test(rawImg)) {
+    try {
+      const upstream = await fetch(rawImg, {
+        signal: AbortSignal.timeout(5000),
+        headers: { 'User-Agent': 'PortalWargaBot/1.0' },
+      });
+      const contentType = upstream.headers.get('content-type') || '';
+      if (upstream.ok && contentType.startsWith('image/')) {
+        const arrayBuf = await upstream.arrayBuffer();
+        res.setHeader('Content-Type', contentType.split(';')[0]);
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        res.status(200).send(Buffer.from(arrayBuf));
+        return;
+      }
+    } catch {
+      // Fallback to redirect below if direct proxy fails
+    }
     res.redirect(302, rawImg);
     return;
   }
@@ -4275,6 +4339,13 @@ app.get('/api/news/:id/image', (req, res) => {
       res.sendFile(resolved);
       return;
     }
+  }
+
+  const compactFallback = resolvePublicAssetPath('/assets/og-fallback.jpg');
+  if (compactFallback) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.sendFile(compactFallback);
+    return;
   }
 
   const fallbackLogo = resolvePublicAssetPath(
@@ -4764,6 +4835,9 @@ async function startServer() {
 
     app.get('/', async (req, res, next) => {
       try {
+        if (typeof req.query?.berita === 'string' && isSupabaseActive() && supabaseAdmin) {
+          await syncFromSupabase().catch(() => undefined);
+        }
         const templatePath = path.join(__dirname, 'index.html');
         const template = fs.readFileSync(templatePath, 'utf-8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, template);
@@ -4778,7 +4852,10 @@ async function startServer() {
   } else {
     const distPath = path.join(__dirname, 'dist');
     app.use(express.static(distPath, { index: false }));
-    app.get('/{*splat}', (req, res) => {
+    app.get('/{*splat}', async (req, res) => {
+      if (typeof req.query?.berita === 'string' && isSupabaseActive() && supabaseAdmin) {
+        await syncFromSupabase().catch(() => undefined);
+      }
       const indexPath = path.join(distPath, 'index.html');
       if (!fs.existsSync(indexPath)) {
         res.status(404).send('Build frontend belum tersedia.');
@@ -4800,6 +4877,24 @@ if (!IS_SERVERLESS) {
   startServer().catch((err) => {
     console.error('Gagal memulai server:', err);
     process.exit(1);
+  });
+} else {
+  app.get(['/', '/api/index'], async (req, res) => {
+    if (typeof req.query?.berita === 'string' && isSupabaseActive() && supabaseAdmin) {
+      await syncFromSupabase().catch(() => undefined);
+    }
+    const candidateIndexPaths = [
+      path.join(__dirname, 'dist', 'index.html'),
+      path.join(__dirname, 'index.html'),
+    ];
+    const indexPath = candidateIndexPaths.find((p) => fs.existsSync(p));
+    if (!indexPath) {
+      res.status(404).send('Build frontend belum tersedia.');
+      return;
+    }
+    const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+    const finalHtml = injectNewsOpenGraphHtml(rawHtml, req);
+    res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
   });
 }
 

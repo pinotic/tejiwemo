@@ -218,38 +218,51 @@ export function BeritaSection({
     setSharingNative(true);
     try {
       let imageFile: File | null = null;
-      const imageSource = item.imageUrl || `/api/news/${encodeURIComponent(item.id)}/image`;
-      try {
-        const res = await fetch(imageSource);
-        if (res.ok) {
-          const blob = await res.blob();
-          if (blob.type.startsWith('image/')) {
-            const ext = blob.type.includes('png')
-              ? 'png'
-              : blob.type.includes('webp')
-                ? 'webp'
-                : 'jpg';
-            imageFile = new File([blob], `${item.id}.${ext}`, { type: blob.type });
+      if (item.imageUrl) {
+        const imageEndpoint = `/api/news/${encodeURIComponent(item.id)}/image`;
+        try {
+          const res = await fetch(imageEndpoint);
+          if (res.ok) {
+            const blob = await res.blob();
+            if (blob.type.startsWith('image/')) {
+              const ext = blob.type.includes('png')
+                ? 'png'
+                : blob.type.includes('webp')
+                  ? 'webp'
+                  : 'jpg';
+              imageFile = new File([blob], `${item.id}.${ext}`, { type: blob.type });
+            }
           }
+        } catch {
+          // Fallback to URL-only Web Share below
         }
-      } catch {
-        // Fallback to URL-only Web Share below
       }
 
-      if (imageFile && navigator.canShare?.({ files: [imageFile] })) {
-        await navigator.share({
-          title: item.title,
-          text: `${shareText}\n\n${shareUrl}`,
-          url: shareUrl,
-          files: [imageFile],
-        });
-      } else {
-        await navigator.share({
-          title: item.title,
-          text: shareText,
-          url: shareUrl,
-        });
+      const fileSharePayload: ShareData | null = imageFile
+        ? {
+            title: item.title,
+            text: `${shareText}\n\nBaca selengkapnya: ${shareUrl}`,
+            files: [imageFile],
+          }
+        : null;
+
+      if (fileSharePayload && navigator.canShare?.(fileSharePayload)) {
+        try {
+          await navigator.share(fileSharePayload);
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            return;
+          }
+          // Retry without files if browser/target rejects file sharing
+        }
       }
+
+      await navigator.share({
+        title: item.title,
+        text: shareText,
+        url: shareUrl,
+      });
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
         return;

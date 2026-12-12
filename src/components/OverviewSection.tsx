@@ -110,22 +110,14 @@ export function OverviewSection({
   const hotline = buildPhoneLinks(state.siteSettings.hotlineNumber);
 
   const pengurusSlides = useMemo(() => {
-    const inti = state.officials.map((o) => ({
+    return state.officials.map((o) => ({
       key: `off-${o.id}`,
       role: o.position,
       name: o.name,
       sub: o.block,
       photoUrl: o.photoUrl,
     }));
-    const coordinators = state.divisions.map((d) => ({
-      key: `div-${d.id}`,
-      role: `Koordinator ${d.shortName}`,
-      name: d.coordinator,
-      sub: d.name,
-      photoUrl: d.photoUrl,
-    }));
-    return [...inti, ...coordinators];
-  }, [state.officials, state.divisions]);
+  }, [state.officials]);
 
   useEffect(() => {
     if (activeSlide >= pengurusSlides.length && pengurusSlides.length > 0) {

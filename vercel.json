@@ -20,6 +20,16 @@
       "destination": "/assets/aistudio/500309821_1300971965363211_2221899409798109426_n__1__55125c15.png"
     },
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "berita"
+        }
+      ],
+      "destination": "/api/index"
+    },
+    {
       "source": "/((?!api/|assets/|firebase-messaging-sw\\.js).*)",
       "destination": "/index.html"
     }

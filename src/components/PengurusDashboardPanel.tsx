@@ -303,23 +303,19 @@ export function PengurusDashboardPanel({
   const [editingOfficialId, setEditingOfficialId] = useState<string | null>(null);
   const [editOffName, setEditOffName] = useState('');
   const [editOffPosition, setEditOffPosition] = useState('');
+  const [editOffRoleGroup, setEditOffRoleGroup] = useState<'inti' | 'koordinator'>('inti');
   const [editOffBlock, setEditOffBlock] = useState('');
   const [editOffPhoto, setEditOffPhoto] = useState('');
   const [newOffName, setNewOffName] = useState('');
   const [newOffPosition, setNewOffPosition] = useState('');
+  const [newOffRoleGroup, setNewOffRoleGroup] = useState<'inti' | 'koordinator'>('inti');
   const [newOffBlock, setNewOffBlock] = useState('');
   const [newOffPhoto, setNewOffPhoto] = useState(PORTRAIT_PRESETS[0].url);
   const [confirmDeleteOffId, setConfirmDeleteOffId] = useState<string | null>(null);
   const [reorderingOfficials, setReorderingOfficials] = useState(false);
 
-  // Edit Division Coordinator inline states
-  const [editingDivCoordId, setEditingDivCoordId] = useState<string | null>(null);
-  const [editDivCoordinator, setEditDivCoordinator] = useState('');
-  const [editDivShortName, setEditDivShortName] = useState('');
-  const [editDivPhoto, setEditDivPhoto] = useState('');
-
   const [photoUploadingTarget, setPhotoUploadingTarget] = useState<
-    'edit_off' | 'new_off' | 'edit_div' | null
+    'edit_off' | 'new_off' | null
   >(null);
   const [pengurusSubmitting, setPengurusSubmitting] = useState(false);
   const [pengurusFeedback, setPengurusFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
@@ -1134,7 +1130,7 @@ export function PengurusDashboardPanel({
   // --- Officials Handlers ---
   const handlePortraitUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    target: 'edit_off' | 'new_off' | 'edit_div'
+    target: 'edit_off' | 'new_off'
   ) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -1145,7 +1141,6 @@ export function PengurusDashboardPanel({
       const { dataUrl, sizeKb } = await compressImageFile(file, 'avatar');
       if (target === 'edit_off') setEditOffPhoto(dataUrl);
       if (target === 'new_off') setNewOffPhoto(dataUrl);
-      if (target === 'edit_div') setEditDivPhoto(dataUrl);
       setPengurusFeedback({
         kind: 'ok',
         text: `Foto profil siap (${sizeKb} KB). Klik Simpan / Tambah untuk menyimpan ke portal.`,
@@ -1225,6 +1220,7 @@ export function PengurusDashboardPanel({
     setEditingOfficialId(off.id);
     setEditOffName(off.name);
     setEditOffPosition(off.position);
+    setEditOffRoleGroup(off.roleGroup === 'koordinator' ? 'koordinator' : 'inti');
     setEditOffBlock(off.block);
     setEditOffPhoto(off.photoUrl || '');
     setPengurusFeedback(null);
@@ -1242,6 +1238,7 @@ export function PengurusDashboardPanel({
         body: JSON.stringify({
           name: editOffName,
           position: editOffPosition,
+          roleGroup: editOffRoleGroup,
           block: editOffBlock,
           photoUrl: editOffPhoto,
         }),
@@ -1249,7 +1246,7 @@ export function PengurusDashboardPanel({
       const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error || 'Gagal memperbarui pengurus');
       setEditingOfficialId(null);
-      setPengurusFeedback({ kind: 'ok', text: 'Data pengurus inti berhasil diperbarui.' });
+      setPengurusFeedback({ kind: 'ok', text: 'Data jajaran pengurus berhasil diperbarui.' });
     } catch (err) {
       setPengurusFeedback({
         kind: 'err',
@@ -1271,9 +1268,9 @@ export function PengurusDashboardPanel({
         body: JSON.stringify({
           name: newOffName,
           position: newOffPosition,
-          block: newOffBlock || 'RT 01 / RW 05 · Dinoyo',
+          block: newOffBlock || `${siteSettings.regionCode} · Dinoyo`,
           photoUrl: newOffPhoto,
-          roleGroup: 'inti',
+          roleGroup: newOffRoleGroup,
         }),
       });
       const data = (await res.json()) as { error?: string };
@@ -1281,7 +1278,13 @@ export function PengurusDashboardPanel({
       setNewOffName('');
       setNewOffPosition('');
       setNewOffBlock('');
-      setPengurusFeedback({ kind: 'ok', text: 'Pengurus baru ditambahkan ke slide.' });
+      setPengurusFeedback({
+        kind: 'ok',
+        text:
+          newOffRoleGroup === 'koordinator'
+            ? 'Koordinator baru ditambahkan ke Jajaran Pengurus.'
+            : 'Pengurus baru ditambahkan ke Jajaran Pengurus.',
+      });
     } catch (err) {
       setPengurusFeedback({
         kind: 'err',
@@ -1299,49 +1302,13 @@ export function PengurusDashboardPanel({
       const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error || 'Gagal menghapus pengurus');
       setConfirmDeleteOffId(null);
-      setPengurusFeedback({ kind: 'ok', text: 'Pengurus dihapus dari daftar.' });
+      if (editingOfficialId === id) setEditingOfficialId(null);
+      setPengurusFeedback({ kind: 'ok', text: 'Anggota berhasil dihapus dari jajaran pengurus.' });
     } catch (err) {
       setPengurusFeedback({
         kind: 'err',
         text: err instanceof Error ? err.message : 'Terjadi kesalahan',
       });
-    }
-  };
-
-  const startEditDivCoordinator = (div: DivisionInfo) => {
-    setEditingDivCoordId(div.id);
-    setEditDivCoordinator(div.coordinator);
-    setEditDivShortName(div.shortName);
-    setEditDivPhoto(div.photoUrl || '');
-    setPengurusFeedback(null);
-  };
-
-  const handleSaveDivCoordinator = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingDivCoordId) return;
-    setPengurusSubmitting(true);
-    setPengurusFeedback(null);
-    try {
-      const res = await authFetch(`/api/divisions/${editingDivCoordId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          coordinator: editDivCoordinator,
-          shortName: editDivShortName,
-          photoUrl: editDivPhoto,
-        }),
-      });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(data.error || 'Gagal memperbarui koordinator divisi');
-      setEditingDivCoordId(null);
-      setPengurusFeedback({ kind: 'ok', text: 'Koordinator divisi berhasil diperbarui.' });
-    } catch (err) {
-      setPengurusFeedback({
-        kind: 'err',
-        text: err instanceof Error ? err.message : 'Terjadi kesalahan',
-      });
-    } finally {
-      setPengurusSubmitting(false);
     }
   };
 
@@ -3499,7 +3466,7 @@ export function PengurusDashboardPanel({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div>
                   <div className="text-xs font-semibold text-slate-800">
-                    Pengurus Inti {siteSettings.regionCode} ({officials.length})
+                    Jajaran Pengurus &amp; Koordinator {siteSettings.regionCode} ({officials.length})
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     {officialsSortMode === 'auto'
@@ -3555,7 +3522,20 @@ export function PengurusDashboardPanel({
                         onSubmit={handleSaveOfficial}
                         className="py-3.5 space-y-3"
                       >
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                          <select
+                            value={editOffRoleGroup}
+                            onChange={(e) =>
+                              setEditOffRoleGroup(
+                                e.target.value === 'koordinator' ? 'koordinator' : 'inti'
+                              )
+                            }
+                            aria-label="Kelompok pengurus"
+                            className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          >
+                            <option value="inti">Pengurus Inti</option>
+                            <option value="koordinator">Koordinator</option>
+                          </select>
                           <input
                             type="text"
                             required
@@ -3576,7 +3556,7 @@ export function PengurusDashboardPanel({
                             type="text"
                             value={editOffBlock}
                             onChange={(e) => setEditOffBlock(e.target.value)}
-                            placeholder="Blok / Alamat"
+                            placeholder="Blok / Keterangan"
                             className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
                           />
                         </div>
@@ -3684,10 +3664,21 @@ export function PengurusDashboardPanel({
                           </div>
                         )}
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-slate-900 truncate">
-                            {off.name}
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs font-semibold text-slate-900 truncate">
+                              {off.name}
+                            </span>
+                            <span
+                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded shrink-0 ${
+                                off.roleGroup === 'koordinator'
+                                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              }`}
+                            >
+                              {off.roleGroup === 'koordinator' ? 'Koordinator' : 'Pengurus Inti'}
+                            </span>
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate">
+                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
                             {off.position} · {off.block}
                           </div>
                         </div>
@@ -3756,156 +3747,32 @@ export function PengurusDashboardPanel({
                   );
                 })}
               </div>
-
-              {/* Koordinator Divisi Editor */}
-              <div className="text-xs font-semibold text-slate-800 pt-2">
-                Koordinator Divisi ({divisions.length})
-              </div>
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg px-4">
-                {divisions.map((div) => {
-                  const isEditing = editingDivCoordId === div.id;
-                  if (isEditing) {
-                    const isCustomDivPhoto = Boolean(
-                      editDivPhoto && !PORTRAIT_PRESETS.some((p) => p.url === editDivPhoto)
-                    );
-                    return (
-                      <form
-                        key={div.id}
-                        onSubmit={handleSaveDivCoordinator}
-                        className="py-3 space-y-2.5"
-                      >
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <input
-                            type="text"
-                            required
-                            value={editDivShortName}
-                            onChange={(e) => setEditDivShortName(e.target.value)}
-                            placeholder="Nama Divisi"
-                            className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
-                          />
-                          <input
-                            type="text"
-                            required
-                            value={editDivCoordinator}
-                            onChange={(e) => setEditDivCoordinator(e.target.value)}
-                            placeholder="Nama Koordinator"
-                            className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
-                          />
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {editDivPhoto ? (
-                            <img
-                              src={editDivPhoto}
-                              alt="Pratinjau koordinator"
-                              referrerPolicy="no-referrer"
-                              className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0"
-                            />
-                          ) : (
-                            <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-[10px] font-semibold text-slate-500 shrink-0">
-                              Inisial
-                            </div>
-                          )}
-
-                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors">
-                            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>
-                              {photoUploadingTarget === 'edit_div'
-                                ? 'Memproses...'
-                                : 'Upload Foto'}
-                            </span>
-                            <input
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp"
-                              disabled={photoUploadingTarget === 'edit_div'}
-                              onChange={(e) => handlePortraitUpload(e, 'edit_div')}
-                              className="sr-only"
-                            />
-                          </label>
-
-                          <select
-                            value={isCustomDivPhoto ? '__custom__' : editDivPhoto}
-                            onChange={(e) => {
-                              if (e.target.value !== '__custom__') {
-                                setEditDivPhoto(e.target.value);
-                              }
-                            }}
-                            className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
-                          >
-                            {isCustomDivPhoto && (
-                              <option value="__custom__">Foto Upload Kustom</option>
-                            )}
-                            <option value="">Tanpa Foto (Inisial)</option>
-                            {PORTRAIT_PRESETS.map((p) => (
-                              <option key={p.url} value={p.url}>
-                                Preset: {p.label}
-                              </option>
-                            ))}
-                          </select>
-
-                          <button
-                            type="submit"
-                            disabled={pengurusSubmitting || photoUploadingTarget === 'edit_div'}
-                            className="px-3 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg"
-                          >
-                            Simpan
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingDivCoordId(null)}
-                            className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
-                          >
-                            Batal
-                          </button>
-                        </div>
-                      </form>
-                    );
-                  }
-
-                  return (
-                    <div
-                      key={div.id}
-                      className="py-2.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        {div.photoUrl && (
-                          <img
-                            src={div.photoUrl}
-                            alt={div.coordinator}
-                            referrerPolicy="no-referrer"
-                            className="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0"
-                          />
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-slate-900 truncate">
-                            {div.coordinator}
-                          </div>
-                          <div className="text-[11px] text-slate-500 truncate">
-                            Koordinator {div.shortName}
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => startEditDivCoordinator(div)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg shrink-0"
-                      >
-                        <Pencil className="w-3 h-3" aria-hidden="true" />
-                        <span>Edit</span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
 
-            {/* Tambah Pengurus Baru */}
+            {/* Tambah Pengurus / Koordinator Baru */}
             <form
               onSubmit={handleAddOfficial}
               className="lg:col-span-5 lg:border-l lg:border-slate-100 lg:pl-6 space-y-3"
             >
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                 <UserPlus className="w-4 h-4 text-emerald-800" aria-hidden="true" />
-                <span>Tambah Anggota Pengurus</span>
+                <span>Tambah Pengurus / Koordinator</span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Kelompok Peran
+                </label>
+                <select
+                  value={newOffRoleGroup}
+                  onChange={(e) =>
+                    setNewOffRoleGroup(e.target.value === 'koordinator' ? 'koordinator' : 'inti')
+                  }
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                >
+                  <option value="inti">Pengurus Inti</option>
+                  <option value="koordinator">Koordinator</option>
+                </select>
               </div>
 
               <div>
@@ -3917,7 +3784,11 @@ export function PengurusDashboardPanel({
                   required
                   value={newOffName}
                   onChange={(e) => setNewOffName(e.target.value)}
-                  placeholder="Contoh: Bpk. Wahyu Hidayat"
+                  placeholder={
+                    newOffRoleGroup === 'koordinator'
+                      ? 'Contoh: Bpk. Hendra Wijaya'
+                      : 'Contoh: Bpk. Wahyu Hidayat'
+                  }
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 />
               </div>
@@ -3931,7 +3802,11 @@ export function PengurusDashboardPanel({
                   required
                   value={newOffPosition}
                   onChange={(e) => setNewOffPosition(e.target.value)}
-                  placeholder="Contoh: Wakil Ketua RT"
+                  placeholder={
+                    newOffRoleGroup === 'koordinator'
+                      ? 'Contoh: Koordinator Kebersihan'
+                      : 'Contoh: Wakil Ketua RT'
+                  }
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 />
               </div>
@@ -3944,7 +3819,11 @@ export function PengurusDashboardPanel({
                   type="text"
                   value={newOffBlock}
                   onChange={(e) => setNewOffBlock(e.target.value)}
-                  placeholder="Blok B-09 · Dinoyo"
+                  placeholder={
+                    newOffRoleGroup === 'koordinator'
+                      ? 'Divisi Kebersihan · Blok A-05'
+                      : 'Blok B-09 · Dinoyo'
+                  }
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 />
               </div>
