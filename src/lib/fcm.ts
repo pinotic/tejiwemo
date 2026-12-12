@@ -34,6 +34,18 @@ export type BrowserPushState =
 
 const FCM_TOKEN_STORAGE_KEY = 'portal_warga_fcm_token';
 
+function isPlaceholderFcmValue(val: string): boolean {
+  const lower = val.toLowerCase();
+  return (
+    !lower ||
+    lower.includes('your-project-id') ||
+    lower.includes('your-firebase-') ||
+    lower.includes('your-web-push-') ||
+    lower.includes('123456789012') ||
+    lower.includes('abcdef123456')
+  );
+}
+
 function getEnvWebConfig(): { firebaseConfig: WebPushConfig | null; vapidKey: string | null } {
   const apiKey = (import.meta.env.VITE_FIREBASE_API_KEY || '').trim();
   const authDomain = (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim();
@@ -43,7 +55,13 @@ function getEnvWebConfig(): { firebaseConfig: WebPushConfig | null; vapidKey: st
   const appId = (import.meta.env.VITE_FIREBASE_APP_ID || '').trim();
   const vapidKey = (import.meta.env.VITE_FIREBASE_VAPID_KEY || '').trim();
 
-  if (!apiKey || !projectId || !messagingSenderId || !appId || !vapidKey) {
+  if (
+    isPlaceholderFcmValue(apiKey) ||
+    isPlaceholderFcmValue(projectId) ||
+    isPlaceholderFcmValue(messagingSenderId) ||
+    isPlaceholderFcmValue(appId) ||
+    isPlaceholderFcmValue(vapidKey)
+  ) {
     return { firebaseConfig: null, vapidKey: null };
   }
 

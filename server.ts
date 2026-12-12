@@ -58,15 +58,35 @@ function stripSurroundingQuotes(val: string | undefined): string {
   return (val || '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
 }
 
+function isPlaceholderEnv(val: string): boolean {
+  const lower = val.toLowerCase();
+  return (
+    !lower ||
+    lower.includes('your-project-id') ||
+    lower.includes('your-supabase-') ||
+    lower.includes('your-firebase-') ||
+    lower.includes('your-web-push-') ||
+    lower.includes('123456789012') ||
+    lower.includes('abcdef123456') ||
+    lower === 'supabase_url' ||
+    lower === 'supabase_service_role_key'
+  );
+}
+
 const RAW_SUPABASE_URL = stripSurroundingQuotes(
   process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
 );
 const SUPABASE_SERVICE_ROLE_KEY = stripSurroundingQuotes(
   process.env.SUPABASE_SERVICE_ROLE_KEY
 );
-const USE_SUPABASE = Boolean(RAW_SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
+const USE_SUPABASE = Boolean(
+  RAW_SUPABASE_URL &&
+    SUPABASE_SERVICE_ROLE_KEY &&
+    !isPlaceholderEnv(RAW_SUPABASE_URL) &&
+    !isPlaceholderEnv(SUPABASE_SERVICE_ROLE_KEY)
+);
 
-let SUPABASE_URL = RAW_SUPABASE_URL;
+let SUPABASE_URL = USE_SUPABASE ? RAW_SUPABASE_URL : '';
 let supabaseInitError: string | null = null;
 let supabaseAdmin: SupabaseClient | null = null;
 let supabaseFallbackToLocal = false;
@@ -232,7 +252,18 @@ function getFcmWebConfig() {
     ''
   ).trim();
 
-  const webPushReady = Boolean(apiKey && projectId && messagingSenderId && appId && vapidKey);
+  const webPushReady = Boolean(
+    apiKey &&
+      projectId &&
+      messagingSenderId &&
+      appId &&
+      vapidKey &&
+      !isPlaceholderEnv(apiKey) &&
+      !isPlaceholderEnv(projectId) &&
+      !isPlaceholderEnv(messagingSenderId) &&
+      !isPlaceholderEnv(appId) &&
+      !isPlaceholderEnv(vapidKey)
+  );
   return {
     webPushReady,
     serverPushReady: Boolean(fcmMessaging),
