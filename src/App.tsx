@@ -113,8 +113,13 @@ export default function App() {
     };
 
     if (window.location.search) {
+      const initialParams = new URLSearchParams(window.location.search);
+      const initialBerita = initialParams.get('berita');
       applyDeepLink(window.location.search);
-      window.history.replaceState({}, '', window.location.pathname || '/');
+      const nextUrl = initialBerita
+        ? `${window.location.pathname || '/'}?berita=${encodeURIComponent(initialBerita)}`
+        : window.location.pathname || '/';
+      window.history.replaceState({}, '', nextUrl);
     }
 
     const handleSwMessage = (event: MessageEvent) => {
@@ -160,6 +165,19 @@ export default function App() {
       ogTitle.setAttribute('content', fullTitle);
     }
   }, [state.siteSettings]);
+
+  const syncNewsQueryParam = useCallback((newsId: string | null) => {
+    setSelectedNewsId(newsId);
+    if (typeof window === 'undefined') return;
+    if (window.location.pathname === '/pengurus' || window.location.pathname === '/superadmin') {
+      return;
+    }
+    const basePath = window.location.pathname || '/';
+    const nextUrl = newsId ? `${basePath}?berita=${encodeURIComponent(newsId)}` : basePath;
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, []);
 
   const navigatePortal = useCallback((target: PortalRoute) => {
     const targetPath =
@@ -306,7 +324,7 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={(tab) => {
           setNotificationsOpen(false);
-          if (tab !== 'berita') setSelectedNewsId(null);
+          if (tab !== 'berita') syncNewsQueryParam(null);
           if (tab !== 'notulen') setSelectedNotulenId(null);
           setActiveTab(tab);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -371,13 +389,13 @@ export default function App() {
                 watchedProposalIds={watchedProposalIds}
                 onNavigate={setActiveTab}
                 onOpenBerita={() => {
-                  setSelectedNewsId(null);
+                  syncNewsQueryParam(null);
                   setActiveTab('berita');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 onSelectNews={(newsId) => {
                   navigatePortal('warga');
-                  setSelectedNewsId(newsId);
+                  syncNewsQueryParam(newsId);
                   setActiveTab('berita');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
@@ -403,7 +421,7 @@ export default function App() {
                 regionCode={state.siteSettings.regionCode}
                 locationName={state.siteSettings.locationName}
                 selectedNewsId={selectedNewsId}
-                onSelectNewsId={setSelectedNewsId}
+                onSelectNewsId={syncNewsQueryParam}
               />
             )}
 

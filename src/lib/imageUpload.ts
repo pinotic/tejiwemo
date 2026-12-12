@@ -15,10 +15,10 @@ const PRESET_SPECS: Record<ImageUploadPreset, PresetSpec> = {
     initialQuality: 0.84,
   },
   hero: {
-    maxWidth: 1440,
-    maxHeight: 900,
-    maxDataUrlLength: 380_000,
-    initialQuality: 0.82,
+    maxWidth: 1200,
+    maxHeight: 800,
+    maxDataUrlLength: 240_000,
+    initialQuality: 0.8,
   },
 };
 

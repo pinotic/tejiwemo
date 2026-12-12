@@ -193,16 +193,55 @@ export function BeritaSection({
   const buildShareUrl = (item: NewsItem) =>
     `${window.location.origin}/?berita=${encodeURIComponent(item.id)}`;
 
+  const isPrivatePreviewOrigin = () => {
+    const host = window.location.hostname.toLowerCase();
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.startsWith('ais-dev-') ||
+      host.startsWith('ais-pre-')
+    );
+  };
+
   const handleCopyShareLink = async (item: NewsItem) => {
     const shareUrl = buildShareUrl(item);
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
-      setShareNote('Link berita tersalin (pratinjau foto otomatis tampil saat dibagikan).');
-      window.setTimeout(() => setCopiedLink(false), 2500);
+      setShareNote(
+        isPrivatePreviewOrigin()
+          ? 'Link berita tersalin. Catatan: URL pratinjau/localhost masih terlindungi login & belum publik, sehingga WhatsApp baru bisa menampilkan pratinjau foto otomatis setelah aplikasi diakses lewat domain publik.'
+          : 'Link berita tersalin (pratinjau judul & foto berita otomatis tampil saat ditempel di WhatsApp/medsos).'
+      );
+      window.setTimeout(() => setCopiedLink(false), 3000);
     } catch {
       setShareNote(`Salin tautan berikut: ${shareUrl}`);
     }
+  };
+
+  const resolveShareImageFile = async (item: NewsItem): Promise<File | null> => {
+    if (!item.imageUrl) return null;
+    const sources = item.imageUrl.startsWith('data:image/')
+      ? [item.imageUrl, `/api/news/${encodeURIComponent(item.id)}/image.jpg`]
+      : [`/api/news/${encodeURIComponent(item.id)}/image.jpg`];
+
+    for (const src of sources) {
+      try {
+        const res = await fetch(src);
+        if (!res.ok) continue;
+        const blob = await res.blob();
+        if (!blob.type.startsWith('image/')) continue;
+        const ext = blob.type.includes('png')
+          ? 'png'
+          : blob.type.includes('webp')
+            ? 'webp'
+            : 'jpg';
+        return new File([blob], `${item.id}.${ext}`, { type: blob.type });
+      } catch {
+        // try next source
+      }
+    }
+    return null;
   };
 
   const handleNativeShare = async (item: NewsItem) => {
@@ -217,26 +256,7 @@ export function BeritaSection({
 
     setSharingNative(true);
     try {
-      let imageFile: File | null = null;
-      if (item.imageUrl) {
-        const imageEndpoint = `/api/news/${encodeURIComponent(item.id)}/image`;
-        try {
-          const res = await fetch(imageEndpoint);
-          if (res.ok) {
-            const blob = await res.blob();
-            if (blob.type.startsWith('image/')) {
-              const ext = blob.type.includes('png')
-                ? 'png'
-                : blob.type.includes('webp')
-                  ? 'webp'
-                  : 'jpg';
-              imageFile = new File([blob], `${item.id}.${ext}`, { type: blob.type });
-            }
-          }
-        } catch {
-          // Fallback to URL-only Web Share below
-        }
-      }
+      const imageFile = await resolveShareImageFile(item);
 
       const fileSharePayload: ShareData | null = imageFile
         ? {
@@ -254,7 +274,7 @@ export function BeritaSection({
           if (err instanceof Error && err.name === 'AbortError') {
             return;
           }
-          // Retry without files if browser/target rejects file sharing
+          // Retry with URL share if OS target rejects file sharing
         }
       }
 
