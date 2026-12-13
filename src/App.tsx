@@ -11,6 +11,7 @@ import { PengurusLoginPage } from './components/PengurusLoginPage';
 import { PengurusPortalPage } from './components/PengurusPortalPage';
 import { ProposalFormModal } from './components/ProposalFormModal';
 import { SocialLinksBar } from './components/SocialLinksBar';
+import { StrukturPengurusSection } from './components/StrukturPengurusSection';
 import { type NavTab, TopBar } from './components/TopBar';
 import { ActiveAlertBanner, UrgentAlertModal } from './components/UrgentAlertOverlay';
 import { UsulanWargaSection } from './components/UsulanWargaSection';
@@ -102,7 +103,19 @@ export default function App() {
       if (!notulenParam && notulenPath) notulenParam = decodeURIComponent(notulenPath[1]);
       if (!agendaParam && agendaPath) agendaParam = decodeURIComponent(agendaPath[1]);
 
-      const validTabs: NavTab[] = ['ringkasan', 'berita', 'kas', 'notulen', 'usulan', 'agenda'];
+      const validTabs: NavTab[] = [
+        'ringkasan',
+        'berita',
+        'kas',
+        'notulen',
+        'usulan',
+        'agenda',
+        'struktur',
+      ];
+      if (/^\/struktur\/?$/i.test(pathname)) {
+        setPortalRoute('warga');
+        setActiveTab('struktur');
+      }
       if (tabParam && validTabs.includes(tabParam as NavTab)) {
         setPortalRoute('warga');
         setActiveTab(tabParam as NavTab);
@@ -133,7 +146,11 @@ export default function App() {
       }
     };
 
-    if (window.location.search || /^\/(?:berita|notulen|agenda)\/[^/]+/i.test(window.location.pathname)) {
+    if (
+      window.location.search ||
+      /^\/(?:berita|notulen|agenda)\/[^/]+/i.test(window.location.pathname) ||
+      /^\/struktur\/?$/i.test(window.location.pathname)
+    ) {
       const initialPath = window.location.pathname || '/';
       const initialParams = new URLSearchParams(window.location.search);
       const initialBerita =
@@ -158,7 +175,9 @@ export default function App() {
           ? `/notulen/${encodeURIComponent(initialNotulen)}`
           : initialAgenda
             ? `/agenda/${encodeURIComponent(initialAgenda)}`
-            : '/';
+            : /^\/struktur\/?$/i.test(initialPath) || initialParams.get('tab') === 'struktur'
+              ? '/struktur'
+              : '/';
       window.history.replaceState({}, '', nextUrl);
     }
 
@@ -239,6 +258,28 @@ export default function App() {
       syncQueryParam('agenda', agendaId);
     },
     [syncQueryParam]
+  );
+
+  const navigateWargaTab = useCallback(
+    (tab: NavTab) => {
+      setNotificationsOpen(false);
+      if (tab !== 'berita') setSelectedNewsId(null);
+      if (tab !== 'notulen') setSelectedNotulenId(null);
+      if (tab !== 'agenda') setSelectedAgendaId(null);
+      if (typeof window !== 'undefined') {
+        const nextUrl = tab === 'struktur' ? '/struktur' : '/';
+        if (
+          window.location.pathname !== '/pengurus' &&
+          window.location.pathname !== '/superadmin' &&
+          `${window.location.pathname}${window.location.search}` !== nextUrl
+        ) {
+          window.history.replaceState({}, '', nextUrl);
+        }
+      }
+      setActiveTab(tab);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    []
   );
 
   const navigatePortal = useCallback((target: PortalRoute) => {
@@ -384,15 +425,7 @@ export default function App() {
       <TopBar
         webTitle={state.siteSettings.webTitle}
         activeTab={activeTab}
-        onSelectTab={(tab) => {
-          setNotificationsOpen(false);
-          if (tab !== 'berita') setSelectedNewsId(null);
-          if (tab !== 'notulen') setSelectedNotulenId(null);
-          if (tab !== 'agenda') setSelectedAgendaId(null);
-          syncQueryParam('berita', null);
-          setActiveTab(tab);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        onSelectTab={navigateWargaTab}
         onOpenProposalForm={() => {
           setNotificationsOpen(false);
           setProposalFormOpen(true);
@@ -451,7 +484,7 @@ export default function App() {
                 state={state}
                 role="warga"
                 watchedProposalIds={watchedProposalIds}
-                onNavigate={setActiveTab}
+                onNavigate={navigateWargaTab}
                 onOpenBerita={() => {
                   syncNewsQueryParam(null);
                   setActiveTab('berita');
@@ -536,6 +569,13 @@ export default function App() {
                 onClearSelectedAgenda={() => syncAgendaQueryParam(null)}
               />
             )}
+
+            {activeTab === 'struktur' && (
+              <StrukturPengurusSection
+                regionCode={state.siteSettings.regionCode}
+                onBackHome={() => navigateWargaTab('ringkasan')}
+              />
+            )}
           </>
         )}
       </main>
@@ -574,14 +614,7 @@ export default function App() {
       <MobileBottomNav
         regionCode={state.siteSettings.regionCode}
         activeTab={activeTab}
-        onSelectTab={(tab) => {
-          setNotificationsOpen(false);
-          if (tab !== 'berita') setSelectedNewsId(null);
-          if (tab !== 'notulen') setSelectedNotulenId(null);
-          if (tab !== 'agenda') setSelectedAgendaId(null);
-          syncQueryParam('berita', null);
-          setActiveTab(tab);
-        }}
+        onSelectTab={navigateWargaTab}
         onOpenProposalForm={() => {
           setNotificationsOpen(false);
           setProposalFormOpen(true);

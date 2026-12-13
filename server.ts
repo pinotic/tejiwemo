@@ -2253,7 +2253,11 @@ async function syncFromSupabase(): Promise<void> {
     .maybeSingle();
 
   if (lettersErr) {
-    if (/does not exist|schema cache|Could not find the table/i.test(lettersErr.message)) {
+    if (
+      /does not exist|schema cache|Could not find the table|permission denied/i.test(
+        lettersErr.message
+      )
+    ) {
       lettersTableMissing = true;
     } else {
       throw new Error(`Supabase rt_letters_store read error: ${lettersErr.message}`);
@@ -5284,7 +5288,8 @@ app.delete('/api/alerts/:id', requirePengurusPermission('alert_prioritas'), (req
 // --- Generator Surat Otomatis (Private Authenticated Pengurus Endpoints) ---
 function assertSupabaseLettersReady(res: express.Response): boolean {
   if (isSupabaseActive() && lettersTableMissing) {
-    res.status(500).json({
+    res.status(503).json({
+      code: 'LETTERS_TABLE_MISSING',
       error:
         'Tabel rt_letters_store di Supabase belum dibuat. Jalankan skrip terbaru supabase/schema.sql di SQL Editor Supabase.',
     });

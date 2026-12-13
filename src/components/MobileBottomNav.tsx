@@ -5,6 +5,7 @@ import {
   FileText,
   Home,
   LockKeyhole,
+  Network,
   Newspaper,
   Plus,
   Shield,
@@ -36,6 +37,7 @@ const SHEET_TABS: Array<{ id: NavTab; label: string; icon: typeof Home }> = [
   { id: 'notulen', label: 'Notulen Rapat', icon: FileText },
   { id: 'usulan', label: 'Usulan Warga', icon: ClipboardList },
   { id: 'agenda', label: 'Agenda', icon: CalendarDays },
+  { id: 'struktur', label: 'Struktur Pengurus', icon: Network },
 ];
 
 export function MobileBottomNav({
@@ -56,7 +58,8 @@ export function MobileBottomNav({
     activeTab === 'berita' ||
     activeTab === 'kas' ||
     activeTab === 'notulen' ||
-    activeTab === 'usulan';
+    activeTab === 'usulan' ||
+    activeTab === 'struktur';
 
   const handleNav = (tab: NavTab) => {
     onSelectTab(tab);

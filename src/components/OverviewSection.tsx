@@ -457,6 +457,13 @@ export function OverviewSection({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigate('struktur')}
+              className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap mr-1"
+            >
+              Bagan Struktur →
+            </button>
             <span className="hidden sm:inline text-xs font-mono text-slate-500 tabular-nums mr-1">
               {pengurusSlides.length > 0 ? activeSlide + 1 : 0}/{pengurusSlides.length}
             </span>

@@ -4,7 +4,8 @@ export type NavTab =
   | 'kas'
   | 'notulen'
   | 'usulan'
-  | 'agenda';
+  | 'agenda'
+  | 'struktur';
 
 interface TopBarProps {
   webTitle?: string;
@@ -20,6 +21,7 @@ const NAV_ITEMS: { id: NavTab; label: string }[] = [
   { id: 'notulen', label: 'Notulen' },
   { id: 'usulan', label: 'Usulan Warga' },
   { id: 'agenda', label: 'Agenda' },
+  { id: 'struktur', label: 'Struktur' },
 ];
 
 export function TopBar({
@@ -30,7 +32,7 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="md:sticky md:top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-slate-200">
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-8">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-4 lg:gap-8">
         {/* Zone 1: Logo + Wordmark */}
         <button
           type="button"
@@ -45,10 +47,10 @@ export function TopBar({
           <span>{webTitle}</span>
         </button>
 
-        {/* Zone 2: 5 single-line text navigation links */}
+        {/* Zone 2: single-line text navigation links */}
         <nav
           aria-label="Navigasi utama portal RT"
-          className="hidden md:flex items-center gap-6"
+          className="hidden md:flex items-center gap-3.5 lg:gap-6"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
