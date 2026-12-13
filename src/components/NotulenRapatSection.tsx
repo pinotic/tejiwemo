@@ -1,9 +1,13 @@
 import {
   Calendar,
+  Check,
+  Copy,
   FileText,
   Home,
   MapPin,
+  MessageCircle,
   Search,
+  Share2,
   Users,
   X,
 } from 'lucide-react';
@@ -20,6 +24,7 @@ import type { DivisionInfo, MeetingNoteItem } from '../types';
 interface NotulenRapatSectionProps {
   divisions: DivisionInfo[];
   notulen: MeetingNoteItem[];
+  regionCode?: string;
   selectedNotulenId?: string | null;
   onSelectNotulenId?: (id: string | null) => void;
 }
@@ -27,6 +32,7 @@ interface NotulenRapatSectionProps {
 export function NotulenRapatSection({
   divisions,
   notulen,
+  regionCode = 'RT 01 / RW 05',
   selectedNotulenId = null,
   onSelectNotulenId,
 }: NotulenRapatSectionProps) {
@@ -34,6 +40,8 @@ export function NotulenRapatSection({
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [internalSelectedNote, setInternalSelectedNote] = useState<MeetingNoteItem | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
 
   const selectedNote = useMemo(() => {
     if (selectedNotulenId) {
@@ -42,9 +50,75 @@ export function NotulenRapatSection({
     return internalSelectedNote;
   }, [selectedNotulenId, notulen, internalSelectedNote]);
 
+  useEffect(() => {
+    setCopiedLink(false);
+    setShareNote(null);
+  }, [selectedNote?.id]);
+
   const handleSelectNote = (note: MeetingNoteItem | null) => {
     setInternalSelectedNote(note);
     onSelectNotulenId?.(note ? note.id : null);
+  };
+
+  const buildShareUrl = (note: MeetingNoteItem) =>
+    `${window.location.origin}/?notulen=${encodeURIComponent(note.id)}`;
+
+  const buildWhatsAppText = (note: MeetingNoteItem) => {
+    const shareUrl = buildShareUrl(note);
+    const groupLabel = getDivisionShortLabel(note.divisionId, divisions);
+    const hostInfo = note.host?.trim()
+      ? note.location?.trim() && note.location.trim() !== note.host.trim()
+        ? `${note.host.trim()} (${note.location.trim()})`
+        : note.host.trim()
+      : note.location;
+    const rawDecisions = (note.decisions || note.agendaTopics || '').replace(/\s+/g, ' ').trim();
+    const decisionsSnippet =
+      rawDecisions.length > 220 ? `${rawDecisions.slice(0, 217)}...` : rawDecisions;
+
+    return [
+      `*Notulen Rapat ${regionCode}: ${note.title}*`,
+      `Kode: ${note.referenceCode} · ${groupLabel}`,
+      `Tanggal: ${formatDateId(note.date)} (${note.time})`,
+      `Tuan Rumah / Tempat: ${hostInfo}`,
+      decisionsSnippet ? `\nHasil Keputusan:\n${decisionsSnippet}` : '',
+      `\nBaca notulen lengkap: ${shareUrl}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  };
+
+  const buildWhatsAppHref = (note: MeetingNoteItem) =>
+    `https://wa.me/?text=${encodeURIComponent(buildWhatsAppText(note))}`;
+
+  const handleCopyShareLink = async (note: MeetingNoteItem) => {
+    const shareUrl = buildShareUrl(note);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setShareNote('Link notulen rapat tersalin.');
+      window.setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      setShareNote(`Salin tautan berikut: ${shareUrl}`);
+    }
+  };
+
+  const handleNativeShare = async (note: MeetingNoteItem) => {
+    const shareUrl = buildShareUrl(note);
+    setShareNote(null);
+    if (typeof navigator.share !== 'function') {
+      await handleCopyShareLink(note);
+      return;
+    }
+    try {
+      await navigator.share({
+        title: `Notulen Rapat: ${note.title}`,
+        text: buildWhatsAppText(note),
+        url: shareUrl,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      await handleCopyShareLink(note);
+    }
   };
 
   const availableMonths = useMemo(() => {
@@ -300,17 +374,30 @@ export function NotulenRapatSection({
                         {item.attendeesCount} org
                       </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap align-top">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleSelectNote(item);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap"
-                        >
-                          <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Baca Notulen</span>
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <a
+                            href={buildWhatsAppHref(item)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title="Bagikan notulen ke WhatsApp"
+                            aria-label={`Bagikan notulen ${item.title} ke WhatsApp`}
+                            className="inline-flex items-center justify-center p-1.5 text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectNote(item);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap"
+                          >
+                            <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Baca Notulen</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -415,14 +502,56 @@ export function NotulenRapatSection({
               </div>
             </div>
 
-            <div className="pt-2 flex justify-end">
-              <button
-                type="button"
-                onClick={() => handleSelectNote(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-              >
-                Tutup Notulen
-              </button>
+            <div className="pt-4 border-t border-slate-100 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <span className="text-xs font-semibold text-slate-700">
+                  Bagikan Notulen
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleNativeShare(selectedNote)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Bagikan</span>
+                  </button>
+
+                  <a
+                    href={buildWhatsAppHref(selectedNote)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>WhatsApp</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyShareLink(selectedNote)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {copiedLink ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    <span>{copiedLink ? 'Tersalin' : 'Salin Link'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectNote(null)}
+                    className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+              {shareNote && (
+                <p className="text-[11px] text-emerald-800">{shareNote}</p>
+              )}
             </div>
           </div>
         </div>

@@ -1,11 +1,14 @@
 import {
   CalendarCheck2,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Clock,
+  Copy,
   MapPin,
+  MessageCircle,
   Plus,
   Users,
   X,
@@ -27,6 +30,8 @@ interface AgendaSectionProps {
   divisions: DivisionInfo[];
   role: UserRole;
   regionCode?: string;
+  selectedAgendaId?: string | null;
+  onClearSelectedAgenda?: () => void;
 }
 
 function loadInitialRsvpMap(): Record<string, string> {
@@ -53,8 +58,11 @@ export function AgendaSection({
   divisions,
   role,
   regionCode = 'RT 01 / RW 05',
+  selectedAgendaId = null,
+  onClearSelectedAgenda,
 }: AgendaSectionProps) {
   const [selectedDivision, setSelectedDivision] = useState<'all' | DivisionId>('all');
+  const [copiedAgendaId, setCopiedAgendaId] = useState<string | null>(null);
   const [rsvpMap, setRsvpMap] = useState<Record<string, string>>(loadInitialRsvpMap);
   const [expandedAttendeesId, setExpandedAttendeesId] = useState<string | null>(null);
   const [rsvpTargetAgenda, setRsvpTargetAgenda] = useState<AgendaItem | null>(null);
@@ -98,6 +106,53 @@ export function AgendaSection({
       setCalendarMonth(defaultCalendarMonth);
     }
   }, [defaultCalendarMonth, userPickedCalMonth]);
+
+  useEffect(() => {
+    if (!selectedAgendaId) return;
+    const target = agenda.find((a) => a.id === selectedAgendaId);
+    if (!target) return;
+    setSelectedDivision('all');
+    const timer = window.setTimeout(() => {
+      const el = document.querySelector(`[data-agenda-id="${CSS.escape(selectedAgendaId)}"]`);
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [selectedAgendaId, agenda]);
+
+  const buildAgendaShareUrl = (item: AgendaItem) =>
+    `${window.location.origin}/?agenda=${encodeURIComponent(item.id)}`;
+
+  const buildAgendaWhatsAppHref = (item: AgendaItem) => {
+    const shareUrl = buildAgendaShareUrl(item);
+    const divLabel = getDivisionShortLabel(item.divisionId, divisions);
+    const text = [
+      `*Agenda ${regionCode}: ${item.title}*`,
+      `Divisi: ${divLabel} · ${item.category}`,
+      `Tanggal: ${formatDateId(item.date)}`,
+      `Waktu: ${item.startTime} – ${item.endTime} WIB`,
+      `Lokasi: ${item.location}`,
+      item.description ? `\nKeterangan:\n${item.description}` : '',
+      `\nDetail & konfirmasi kehadiran: ${shareUrl}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  };
+
+  const handleCopyAgendaLink = async (item: AgendaItem) => {
+    const shareUrl = buildAgendaShareUrl(item);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedAgendaId(item.id);
+      window.setTimeout(() => {
+        setCopiedAgendaId((prev) => (prev === item.id ? null : prev));
+      }, 2500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   // Create agenda form states
   const [title, setTitle] = useState('');
@@ -348,10 +403,20 @@ export function AgendaSection({
               const attendees = item.attendees ?? [];
               const isExpanded = expandedAttendeesId === item.id;
 
+              const isHighlighted = selectedAgendaId === item.id;
+
               return (
                 <article
                   key={item.id}
-                  className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
+                  data-agenda-id={item.id}
+                  onClick={() => {
+                    if (isHighlighted) onClearSelectedAgenda?.();
+                  }}
+                  className={`bg-white border rounded-xl p-5 space-y-4 transition-colors ${
+                    isHighlighted
+                      ? 'border-emerald-700 ring-2 ring-emerald-700/20'
+                      : 'border-slate-200'
+                  }`}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                     <div className="flex items-start gap-4 min-w-0">
@@ -427,6 +492,31 @@ export function AgendaSection({
                       >
                         <CalendarCheck2 className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{isAttending ? 'Terkonfirmasi Hadir' : 'Konfirmasi Hadir'}</span>
+                      </button>
+
+                      <a
+                        href={buildAgendaWhatsAppHref(item)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>WhatsApp</span>
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={() => handleCopyAgendaLink(item)}
+                        title="Salin link agenda"
+                        aria-label={`Salin link agenda ${item.title}`}
+                        className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      >
+                        {copiedAgendaId === item.id ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>{copiedAgendaId === item.id ? 'Tersalin' : 'Salin'}</span>
                       </button>
                     </div>
                   </div>

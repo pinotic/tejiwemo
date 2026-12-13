@@ -849,9 +849,22 @@ function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string 
   const origin = resolveRequestOrigin(req);
   const beritaId =
     typeof req.query?.berita === 'string' ? req.query.berita.trim() : '';
+  const notulenId =
+    typeof req.query?.notulen === 'string' ? req.query.notulen.trim() : '';
+  const agendaId =
+    typeof req.query?.agenda === 'string' ? req.query.agenda.trim() : '';
+
   const newsItem = beritaId
     ? state.news.find((n) => n.id === beritaId)
     : undefined;
+  const notulenItem =
+    !newsItem && notulenId
+      ? state.notulen.find((n) => n.id === notulenId)
+      : undefined;
+  const agendaItem =
+    !newsItem && !notulenItem && agendaId
+      ? state.agenda.find((a) => a.id === agendaId)
+      : undefined;
 
   const compactFallbackPath = resolvePublicAssetPath('/assets/og-fallback.jpg');
   const hasCompactFallback = Boolean(compactFallbackPath);
@@ -859,12 +872,37 @@ function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string 
     ? `${origin}/assets/og-fallback.jpg`
     : `${origin}/assets/aistudio/500309821_1300971965363211_2221899409798109426_n__1__55125c15.png`;
 
-  const title = newsItem
-    ? `${newsItem.title} — ${state.siteSettings.webTitle} ${state.siteSettings.regionCode}`
-    : `${state.siteSettings.webTitle} · ${state.siteSettings.regionIdentity}`;
-  const description = newsItem
-    ? (newsItem.summary || newsItem.content || '').replace(/\s+/g, ' ').trim().slice(0, 180)
-    : `Portal Warga ${state.siteSettings.regionIdentity}: berita warga, kas setiap divisi, form & progress usulan warga, agenda, dan notifikasi real-time.`;
+  let title = `${state.siteSettings.webTitle} · ${state.siteSettings.regionIdentity}`;
+  let description = `Portal Warga ${state.siteSettings.regionIdentity}: berita warga, kas setiap divisi, form & progress usulan warga, agenda, dan notifikasi real-time.`;
+  let ogType: 'article' | 'website' = 'website';
+  let pageUrl = `${origin}/`;
+  let imageAlt = state.siteSettings.webTitle;
+
+  if (newsItem) {
+    title = `${newsItem.title} — ${state.siteSettings.webTitle} ${state.siteSettings.regionCode}`;
+    description = (newsItem.summary || newsItem.content || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 180);
+    ogType = 'article';
+    pageUrl = `${origin}/?berita=${encodeURIComponent(newsItem.id)}`;
+    imageAlt = newsItem.title;
+  } else if (notulenItem) {
+    title = `Notulen Rapat: ${notulenItem.title} — ${state.siteSettings.webTitle} ${state.siteSettings.regionCode}`;
+    const hostInfo = notulenItem.host || notulenItem.location;
+    const rawNotulenDesc = `${notulenItem.date} · ${hostInfo} — ${notulenItem.decisions || notulenItem.agendaTopics}`;
+    description = rawNotulenDesc.replace(/\s+/g, ' ').trim().slice(0, 180);
+    ogType = 'article';
+    pageUrl = `${origin}/?notulen=${encodeURIComponent(notulenItem.id)}`;
+    imageAlt = notulenItem.title;
+  } else if (agendaItem) {
+    title = `Agenda: ${agendaItem.title} — ${state.siteSettings.webTitle} ${state.siteSettings.regionCode}`;
+    const rawAgendaDesc = `${agendaItem.date} (${agendaItem.startTime}–${agendaItem.endTime} WIB) · ${agendaItem.location}${agendaItem.description ? ` — ${agendaItem.description}` : ''}`;
+    description = rawAgendaDesc.replace(/\s+/g, ' ').trim().slice(0, 180);
+    ogType = 'article';
+    pageUrl = `${origin}/?agenda=${encodeURIComponent(agendaItem.id)}`;
+    imageAlt = agendaItem.title;
+  }
 
   const imgVersion = newsItem
     ? crypto
@@ -892,16 +930,11 @@ function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string 
       ? { width: 1200, height: 630 }
       : null;
 
-  const ogType = newsItem ? 'article' : 'website';
-  const pageUrl = newsItem
-    ? `${origin}/?berita=${encodeURIComponent(newsItem.id)}`
-    : `${origin}/`;
-
   const safeTitle = escapeHtmlAttr(title);
   const safeDesc = escapeHtmlAttr(description);
   const safeImage = escapeHtmlAttr(imageUrl);
   const safeImageType = escapeHtmlAttr(imageType);
-  const safeImageAlt = escapeHtmlAttr(newsItem ? newsItem.title : state.siteSettings.webTitle);
+  const safeImageAlt = escapeHtmlAttr(imageAlt);
   const safeSiteName = escapeHtmlAttr(`${state.siteSettings.webTitle} · ${state.siteSettings.regionCode}`);
   const safeUrl = escapeHtmlAttr(pageUrl);
 
@@ -4992,7 +5025,13 @@ async function startServer() {
 
     app.get(['/', '/index.html'], async (req, res, next) => {
       try {
-        if (typeof req.query?.berita === 'string' && isSupabaseActive() && supabaseAdmin) {
+        if (
+          (typeof req.query?.berita === 'string' ||
+            typeof req.query?.notulen === 'string' ||
+            typeof req.query?.agenda === 'string') &&
+          isSupabaseActive() &&
+          supabaseAdmin
+        ) {
           await syncFromSupabase().catch(() => undefined);
         }
         const templatePath = path.join(__dirname, 'index.html');
@@ -5010,7 +5049,13 @@ async function startServer() {
     const distPath = path.join(__dirname, 'dist');
     app.use(express.static(distPath, { index: false }));
     app.get('/{*splat}', async (req, res) => {
-      if (typeof req.query?.berita === 'string' && isSupabaseActive() && supabaseAdmin) {
+      if (
+        (typeof req.query?.berita === 'string' ||
+          typeof req.query?.notulen === 'string' ||
+          typeof req.query?.agenda === 'string') &&
+        isSupabaseActive() &&
+        supabaseAdmin
+      ) {
         await syncFromSupabase().catch(() => undefined);
       }
       const indexPath = path.join(distPath, 'index.html');
@@ -5037,7 +5082,13 @@ if (!IS_SERVERLESS) {
   });
 } else {
   app.get(['/', '/api/index'], async (req, res) => {
-    if (typeof req.query?.berita === 'string' && isSupabaseActive() && supabaseAdmin) {
+    if (
+      (typeof req.query?.berita === 'string' ||
+        typeof req.query?.notulen === 'string' ||
+        typeof req.query?.agenda === 'string') &&
+      isSupabaseActive() &&
+      supabaseAdmin
+    ) {
       await syncFromSupabase().catch(() => undefined);
     }
     const candidateIndexPaths = [

@@ -35,6 +35,26 @@
       "destination": "/api/index"
     },
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "notulen"
+        }
+      ],
+      "destination": "/api/index"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "agenda"
+        }
+      ],
+      "destination": "/api/index"
+    },
+    {
       "source": "/((?!api/|assets/|firebase-messaging-sw\\.js).*)",
       "destination": "/index.html"
     }

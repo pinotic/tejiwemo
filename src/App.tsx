@@ -57,6 +57,7 @@ export default function App() {
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
   const [selectedNewsId, setSelectedNewsId] = useState<string | null>(null);
   const [selectedNotulenId, setSelectedNotulenId] = useState<string | null>(null);
+  const [selectedAgendaId, setSelectedAgendaId] = useState<string | null>(null);
   const [manualAlertId, setManualAlertId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -90,6 +91,8 @@ export default function App() {
       const tabParam = params.get('tab');
       const proposalParam = params.get('proposalId');
       const beritaParam = params.get('berita');
+      const notulenParam = params.get('notulen');
+      const agendaParam = params.get('agenda');
       const alertParam = params.get('alertId');
       const validTabs: NavTab[] = ['ringkasan', 'berita', 'kas', 'notulen', 'usulan', 'agenda'];
       if (tabParam && validTabs.includes(tabParam as NavTab)) {
@@ -100,6 +103,16 @@ export default function App() {
         setPortalRoute('warga');
         setActiveTab('berita');
         setSelectedNewsId(beritaParam);
+      }
+      if (notulenParam) {
+        setPortalRoute('warga');
+        setActiveTab('notulen');
+        setSelectedNotulenId(notulenParam);
+      }
+      if (agendaParam) {
+        setPortalRoute('warga');
+        setActiveTab('agenda');
+        setSelectedAgendaId(agendaParam);
       }
       if (proposalParam) {
         setPortalRoute('warga');
@@ -115,10 +128,17 @@ export default function App() {
     if (window.location.search) {
       const initialParams = new URLSearchParams(window.location.search);
       const initialBerita = initialParams.get('berita');
+      const initialNotulen = initialParams.get('notulen');
+      const initialAgenda = initialParams.get('agenda');
       applyDeepLink(window.location.search);
+      const basePath = window.location.pathname || '/';
       const nextUrl = initialBerita
-        ? `${window.location.pathname || '/'}?berita=${encodeURIComponent(initialBerita)}`
-        : window.location.pathname || '/';
+        ? `${basePath}?berita=${encodeURIComponent(initialBerita)}`
+        : initialNotulen
+          ? `${basePath}?notulen=${encodeURIComponent(initialNotulen)}`
+          : initialAgenda
+            ? `${basePath}?agenda=${encodeURIComponent(initialAgenda)}`
+            : basePath;
       window.history.replaceState({}, '', nextUrl);
     }
 
@@ -166,18 +186,41 @@ export default function App() {
     }
   }, [state.siteSettings]);
 
-  const syncNewsQueryParam = useCallback((newsId: string | null) => {
-    setSelectedNewsId(newsId);
+  const syncQueryParam = useCallback((key: 'berita' | 'notulen' | 'agenda', value: string | null) => {
     if (typeof window === 'undefined') return;
     if (window.location.pathname === '/pengurus' || window.location.pathname === '/superadmin') {
       return;
     }
     const basePath = window.location.pathname || '/';
-    const nextUrl = newsId ? `${basePath}?berita=${encodeURIComponent(newsId)}` : basePath;
+    const nextUrl = value ? `${basePath}?${key}=${encodeURIComponent(value)}` : basePath;
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       window.history.replaceState({}, '', nextUrl);
     }
   }, []);
+
+  const syncNewsQueryParam = useCallback(
+    (newsId: string | null) => {
+      setSelectedNewsId(newsId);
+      syncQueryParam('berita', newsId);
+    },
+    [syncQueryParam]
+  );
+
+  const syncNotulenQueryParam = useCallback(
+    (notulenId: string | null) => {
+      setSelectedNotulenId(notulenId);
+      syncQueryParam('notulen', notulenId);
+    },
+    [syncQueryParam]
+  );
+
+  const syncAgendaQueryParam = useCallback(
+    (agendaId: string | null) => {
+      setSelectedAgendaId(agendaId);
+      syncQueryParam('agenda', agendaId);
+    },
+    [syncQueryParam]
+  );
 
   const navigatePortal = useCallback((target: PortalRoute) => {
     const targetPath =
@@ -324,8 +367,10 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={(tab) => {
           setNotificationsOpen(false);
-          if (tab !== 'berita') syncNewsQueryParam(null);
+          if (tab !== 'berita') setSelectedNewsId(null);
           if (tab !== 'notulen') setSelectedNotulenId(null);
+          if (tab !== 'agenda') setSelectedAgendaId(null);
+          syncQueryParam('berita', null);
           setActiveTab(tab);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
@@ -401,7 +446,7 @@ export default function App() {
                 }}
                 onSelectNotulen={(notulenId) => {
                   navigatePortal('warga');
-                  setSelectedNotulenId(notulenId);
+                  syncNotulenQueryParam(notulenId);
                   setActiveTab('notulen');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
@@ -442,8 +487,9 @@ export default function App() {
               <NotulenRapatSection
                 divisions={state.divisions}
                 notulen={state.notulen}
+                regionCode={state.siteSettings.regionCode}
                 selectedNotulenId={selectedNotulenId}
-                onSelectNotulenId={setSelectedNotulenId}
+                onSelectNotulenId={syncNotulenQueryParam}
               />
             )}
 
@@ -466,6 +512,8 @@ export default function App() {
                 divisions={state.divisions}
                 role="warga"
                 regionCode={state.siteSettings.regionCode}
+                selectedAgendaId={selectedAgendaId}
+                onClearSelectedAgenda={() => syncAgendaQueryParam(null)}
               />
             )}
           </>
@@ -510,6 +558,8 @@ export default function App() {
           setNotificationsOpen(false);
           if (tab !== 'berita') setSelectedNewsId(null);
           if (tab !== 'notulen') setSelectedNotulenId(null);
+          if (tab !== 'agenda') setSelectedAgendaId(null);
+          syncQueryParam('berita', null);
           setActiveTab(tab);
         }}
         onOpenProposalForm={() => {
