@@ -5,6 +5,7 @@ import type { DivisionId, DivisionInfo, ProposalUrgency } from '../types';
 interface ProposalFormModalProps {
   open: boolean;
   divisions: DivisionInfo[];
+  regionCode?: string;
   onClose: () => void;
   onSuccess: (createdProposalId: string) => void;
 }
@@ -12,6 +13,7 @@ interface ProposalFormModalProps {
 export function ProposalFormModal({
   open,
   divisions,
+  regionCode = 'RT 01 / RW 05',
   onClose,
   onSuccess,
 }: ProposalFormModalProps) {
@@ -88,7 +90,7 @@ export function ProposalFormModal({
               id="proposal-form-title"
               className="font-display text-lg font-bold text-slate-900"
             >
-              Formulir Usulan Warga RT 04
+              Formulir Usulan Warga {regionCode}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Usulan yang dikirim langsung dipantau progress-nya melalui notifikasi real-time.

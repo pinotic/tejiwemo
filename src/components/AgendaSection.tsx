@@ -886,7 +886,7 @@ export function AgendaSection({
                   required
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="Balai Warga RT 04"
+                  placeholder={`Balai Warga ${regionCode}`}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 />
               </div>

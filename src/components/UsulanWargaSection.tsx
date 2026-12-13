@@ -36,6 +36,7 @@ interface UsulanWargaSectionProps {
   onOpenProposalForm: () => void;
   selectedProposalId: string | null;
   onSelectProposalId: (id: string | null) => void;
+  regionCode?: string;
 }
 
 const ALL_STATUS_FILTERS: ('all' | 'watched' | ProposalStatus)[] = [
@@ -58,6 +59,7 @@ export function UsulanWargaSection({
   onOpenProposalForm,
   selectedProposalId,
   onSelectProposalId,
+  regionCode = 'RT 01 / RW 05',
 }: UsulanWargaSectionProps) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'watched' | ProposalStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -66,7 +68,7 @@ export function UsulanWargaSection({
   // Pengurus status update states
   const [nextStatus, setNextStatus] = useState<ProposalStatus>('Ditinjau');
   const [statusNote, setStatusNote] = useState('');
-  const [updatedBy, setUpdatedBy] = useState('Pengurus RT 04');
+  const [updatedBy, setUpdatedBy] = useState(`Pengurus ${regionCode}`);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
 
@@ -219,7 +221,7 @@ export function UsulanWargaSection({
             Belum ada usulan yang cocok dengan filter ini.
           </p>
           <p className="text-xs text-slate-500 mt-1">
-            Ubah filter status atau kirim usulan baru untuk lingkungan RT 04.
+            Ubah filter status atau kirim usulan baru untuk lingkungan {regionCode}.
           </p>
           <button
             type="button"

@@ -3417,7 +3417,11 @@ app.patch('/api/proposals/:id/status', requirePengurusPermission('kelola_usulan'
 
   const existing = state.proposals[idx];
   const now = new Date().toISOString();
-  const updatedBy = (body.updatedBy || 'Pengurus RT 04').trim().slice(0, 80);
+  const updatedBy = (
+    body.updatedBy || `Pengurus ${state.siteSettings.regionCode || 'RT 01 / RW 05'}`
+  )
+    .trim()
+    .slice(0, 80);
   const note =
     (body.note || '').trim().slice(0, 400) ||
     `Status diperbarui menjadi ${body.status}.`;
@@ -4248,7 +4252,11 @@ app.post('/api/activities', requirePengurusPermission('tambah_agenda'), (req, re
     location: location.slice(0, 120),
     summary: summary.slice(0, 260),
     details: (body.details || summary).trim().slice(0, 800),
-    coordinator: (body.coordinator || 'Pengurus RT 04').trim().slice(0, 80),
+    coordinator: (
+      body.coordinator || `Pengurus ${state.siteSettings.regionCode || 'RT 01 / RW 05'}`
+    )
+      .trim()
+      .slice(0, 80),
     attendeesCount: 1,
     status: 'Terjadwal',
   };

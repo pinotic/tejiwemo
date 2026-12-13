@@ -517,6 +517,7 @@ export default function App() {
                 proposals={state.proposals}
                 divisions={state.divisions}
                 role="warga"
+                regionCode={state.siteSettings.regionCode}
                 watchedProposalIds={watchedProposalIds}
                 onToggleWatch={toggleWatchProposal}
                 onOpenProposalForm={() => setProposalFormOpen(true)}
@@ -598,6 +599,7 @@ export default function App() {
       <ProposalFormModal
         open={proposalFormOpen}
         divisions={state.divisions}
+        regionCode={state.siteSettings.regionCode}
         onClose={() => setProposalFormOpen(false)}
         onSuccess={handleProposalSubmitted}
       />

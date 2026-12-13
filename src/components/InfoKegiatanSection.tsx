@@ -7,12 +7,14 @@ interface InfoKegiatanSectionProps {
   activities: ActivityItem[];
   divisions: DivisionInfo[];
   role: UserRole;
+  regionCode?: string;
 }
 
 export function InfoKegiatanSection({
   activities,
   divisions,
   role,
+  regionCode = 'RT 01 / RW 05',
 }: InfoKegiatanSectionProps) {
   const [selectedDivision, setSelectedDivision] = useState<'all' | DivisionId>('all');
   const [selectedActivity, setSelectedActivity] = useState<ActivityItem | null>(null);
@@ -27,7 +29,7 @@ export function InfoKegiatanSection({
   const [location, setLocation] = useState('');
   const [summary, setSummary] = useState('');
   const [details, setDetails] = useState('');
-  const [coordinator, setCoordinator] = useState('Pengurus RT 04');
+  const [coordinator, setCoordinator] = useState(`Pengurus ${regionCode}`);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -80,7 +82,7 @@ export function InfoKegiatanSection({
             Info Kegiatan Warga
           </h1>
           <p className="mt-1.5 text-sm text-slate-600">
-            Dokumentasi pelaksanaan program dan pengumuman kegiatan lingkungan RT 04 / RW 07.
+            Dokumentasi pelaksanaan program dan pengumuman kegiatan lingkungan {regionCode}.
           </p>
         </div>
 
@@ -392,7 +394,7 @@ export function InfoKegiatanSection({
                   required
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="Balai Warga RT 04 / Jl. Anggrek"
+                  placeholder={`Balai Warga ${regionCode}`}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 />
               </div>
