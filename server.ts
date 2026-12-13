@@ -845,14 +845,39 @@ function resolveLocalNewsImageDimensions(
   return null;
 }
 
+function resolveShareTargetFromRequest(req: express.Request): {
+  beritaId: string;
+  notulenId: string;
+  agendaId: string;
+} {
+  let beritaId =
+    typeof req.query?.berita === 'string' ? req.query.berita.trim() : '';
+  let notulenId =
+    typeof req.query?.notulen === 'string' ? req.query.notulen.trim() : '';
+  let agendaId =
+    typeof req.query?.agenda === 'string' ? req.query.agenda.trim() : '';
+
+  const rawPath = (req.originalUrl || req.url || req.path || '').split('?')[0];
+  const beritaPathMatch = /^\/berita\/([^/?#]+)$/i.exec(rawPath);
+  const notulenPathMatch = /^\/notulen\/([^/?#]+)$/i.exec(rawPath);
+  const agendaPathMatch = /^\/agenda\/([^/?#]+)$/i.exec(rawPath);
+
+  if (!beritaId && beritaPathMatch) {
+    beritaId = decodeURIComponent(beritaPathMatch[1]);
+  }
+  if (!notulenId && notulenPathMatch) {
+    notulenId = decodeURIComponent(notulenPathMatch[1]);
+  }
+  if (!agendaId && agendaPathMatch) {
+    agendaId = decodeURIComponent(agendaPathMatch[1]);
+  }
+
+  return { beritaId, notulenId, agendaId };
+}
+
 function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string {
   const origin = resolveRequestOrigin(req);
-  const beritaId =
-    typeof req.query?.berita === 'string' ? req.query.berita.trim() : '';
-  const notulenId =
-    typeof req.query?.notulen === 'string' ? req.query.notulen.trim() : '';
-  const agendaId =
-    typeof req.query?.agenda === 'string' ? req.query.agenda.trim() : '';
+  const { beritaId, notulenId, agendaId } = resolveShareTargetFromRequest(req);
 
   const newsItem = beritaId
     ? state.news.find((n) => n.id === beritaId)
@@ -885,7 +910,7 @@ function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string 
       .trim()
       .slice(0, 180);
     ogType = 'article';
-    pageUrl = `${origin}/?berita=${encodeURIComponent(newsItem.id)}`;
+    pageUrl = `${origin}/berita/${encodeURIComponent(newsItem.id)}`;
     imageAlt = newsItem.title;
   } else if (notulenItem) {
     title = `Notulen Rapat: ${notulenItem.title} — ${state.siteSettings.webTitle} ${state.siteSettings.regionCode}`;
@@ -893,14 +918,14 @@ function injectNewsOpenGraphHtml(rawHtml: string, req: express.Request): string 
     const rawNotulenDesc = `${notulenItem.date} · ${hostInfo} — ${notulenItem.decisions || notulenItem.agendaTopics}`;
     description = rawNotulenDesc.replace(/\s+/g, ' ').trim().slice(0, 180);
     ogType = 'article';
-    pageUrl = `${origin}/?notulen=${encodeURIComponent(notulenItem.id)}`;
+    pageUrl = `${origin}/notulen/${encodeURIComponent(notulenItem.id)}`;
     imageAlt = notulenItem.title;
   } else if (agendaItem) {
     title = `Agenda: ${agendaItem.title} — ${state.siteSettings.webTitle} ${state.siteSettings.regionCode}`;
     const rawAgendaDesc = `${agendaItem.date} (${agendaItem.startTime}–${agendaItem.endTime} WIB) · ${agendaItem.location}${agendaItem.description ? ` — ${agendaItem.description}` : ''}`;
     description = rawAgendaDesc.replace(/\s+/g, ' ').trim().slice(0, 180);
     ogType = 'article';
-    pageUrl = `${origin}/?agenda=${encodeURIComponent(agendaItem.id)}`;
+    pageUrl = `${origin}/agenda/${encodeURIComponent(agendaItem.id)}`;
     imageAlt = agendaItem.title;
   }
 
@@ -2520,16 +2545,26 @@ app.get('/api/cron/keepalive', async (req, res) => {
 });
 
 if (USE_SUPABASE || IS_SERVERLESS) {
-  app.use('/api', async (_req, res, next) => {
+  app.use('/api', async (req, res, next) => {
+    const isPublicShareAssetOrHtml =
+      req.path === '/index' || /^\/news\/[^/]+\/(?:image|og-)/i.test(req.path);
     if (supabaseFallbackToLocal && !IS_SERVERLESS) {
       next();
       return;
     }
     if (supabaseInitError) {
+      if (isPublicShareAssetOrHtml) {
+        next();
+        return;
+      }
       res.status(500).json({ error: supabaseInitError });
       return;
     }
     if (!supabaseAdmin) {
+      if (isPublicShareAssetOrHtml) {
+        next();
+        return;
+      }
       res.status(500).json({
         error:
           'Environment Variables SUPABASE_URL atau SUPABASE_SERVICE_ROLE_KEY belum terisi di Vercel (Production).',
@@ -5023,36 +5058,37 @@ async function startServer() {
       appType: 'spa',
     });
 
-    app.get(['/', '/index.html'], async (req, res, next) => {
-      try {
-        if (
-          (typeof req.query?.berita === 'string' ||
-            typeof req.query?.notulen === 'string' ||
-            typeof req.query?.agenda === 'string') &&
-          isSupabaseActive() &&
-          supabaseAdmin
-        ) {
-          await syncFromSupabase().catch(() => undefined);
+    app.get(
+      ['/', '/index.html', '/berita/:id', '/notulen/:id', '/agenda/:id'],
+      async (req, res, next) => {
+        try {
+          const shareTarget = resolveShareTargetFromRequest(req);
+          if (
+            (shareTarget.beritaId || shareTarget.notulenId || shareTarget.agendaId) &&
+            isSupabaseActive() &&
+            supabaseAdmin
+          ) {
+            await syncFromSupabase().catch(() => undefined);
+          }
+          const templatePath = path.join(__dirname, 'index.html');
+          const template = fs.readFileSync(templatePath, 'utf-8');
+          const transformed = await vite.transformIndexHtml(req.originalUrl, template);
+          const finalHtml = injectNewsOpenGraphHtml(transformed, req);
+          res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
+        } catch (err) {
+          next(err);
         }
-        const templatePath = path.join(__dirname, 'index.html');
-        const template = fs.readFileSync(templatePath, 'utf-8');
-        const transformed = await vite.transformIndexHtml(req.originalUrl, template);
-        const finalHtml = injectNewsOpenGraphHtml(transformed, req);
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
-      } catch (err) {
-        next(err);
       }
-    });
+    );
 
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(__dirname, 'dist');
     app.use(express.static(distPath, { index: false }));
     app.get('/{*splat}', async (req, res) => {
+      const shareTarget = resolveShareTargetFromRequest(req);
       if (
-        (typeof req.query?.berita === 'string' ||
-          typeof req.query?.notulen === 'string' ||
-          typeof req.query?.agenda === 'string') &&
+        (shareTarget.beritaId || shareTarget.notulenId || shareTarget.agendaId) &&
         isSupabaseActive() &&
         supabaseAdmin
       ) {
@@ -5081,29 +5117,31 @@ if (!IS_SERVERLESS) {
     process.exit(1);
   });
 } else {
-  app.get(['/', '/api/index'], async (req, res) => {
-    if (
-      (typeof req.query?.berita === 'string' ||
-        typeof req.query?.notulen === 'string' ||
-        typeof req.query?.agenda === 'string') &&
-      isSupabaseActive() &&
-      supabaseAdmin
-    ) {
-      await syncFromSupabase().catch(() => undefined);
+  app.get(
+    ['/', '/api/index', '/berita/:id', '/notulen/:id', '/agenda/:id'],
+    async (req, res) => {
+      const shareTarget = resolveShareTargetFromRequest(req);
+      if (
+        (shareTarget.beritaId || shareTarget.notulenId || shareTarget.agendaId) &&
+        isSupabaseActive() &&
+        supabaseAdmin
+      ) {
+        await syncFromSupabase().catch(() => undefined);
+      }
+      const candidateIndexPaths = [
+        path.join(__dirname, 'dist', 'index.html'),
+        path.join(__dirname, 'index.html'),
+      ];
+      const indexPath = candidateIndexPaths.find((p) => fs.existsSync(p));
+      if (!indexPath) {
+        res.status(404).send('Build frontend belum tersedia.');
+        return;
+      }
+      const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+      const finalHtml = injectNewsOpenGraphHtml(rawHtml, req);
+      res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
     }
-    const candidateIndexPaths = [
-      path.join(__dirname, 'dist', 'index.html'),
-      path.join(__dirname, 'index.html'),
-    ];
-    const indexPath = candidateIndexPaths.find((p) => fs.existsSync(p));
-    if (!indexPath) {
-      res.status(404).send('Build frontend belum tersedia.');
-      return;
-    }
-    const rawHtml = fs.readFileSync(indexPath, 'utf-8');
-    const finalHtml = injectNewsOpenGraphHtml(rawHtml, req);
-    res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
-  });
+  );
 }
 
 export { app };

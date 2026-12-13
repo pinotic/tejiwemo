@@ -1,8 +1,14 @@
-import { Check, Copy, MessageCircle, Newspaper, Plus, Share2, Trash2, Upload, X } from 'lucide-react';
+import { Check, Copy, ImageDown, MessageCircle, Newspaper, Plus, Share2, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { authFetch } from '../lib/auth';
 import { formatDateId } from '../lib/format';
 import { compressImageFile } from '../lib/imageUpload';
+import {
+  buildCleanShareUrl,
+  createNewsShareCardFile,
+  getSharePreviewNotice,
+  triggerDownloadFile,
+} from '../lib/shareCard';
 import type { NewsItem, UserRole } from '../types';
 
 const DEFAULT_NEWS_CATEGORIES = [
@@ -190,17 +196,19 @@ export function BeritaSection({
     }
   };
 
-  const buildShareUrl = (item: NewsItem) =>
-    `${window.location.origin}/?berita=${encodeURIComponent(item.id)}`;
+  const buildShareUrl = (item: NewsItem) => buildCleanShareUrl('berita', item.id);
 
-  const isPrivatePreviewOrigin = () => {
-    const host = window.location.hostname.toLowerCase();
-    return (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host.startsWith('ais-dev-') ||
-      host.startsWith('ais-pre-')
-    );
+  const buildNewsWhatsAppText = (item: NewsItem) => {
+    const shareUrl = buildShareUrl(item);
+    const snippet = (item.summary || item.content || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    return [
+      `*${item.title}*`,
+      `${item.category} · ${formatDateId(item.publishedAt.slice(0, 10))} (${regionCode})`,
+      snippet ? `\n${snippet}` : '',
+      `\nBaca selengkapnya: ${shareUrl}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
   };
 
   const handleCopyShareLink = async (item: NewsItem) => {
@@ -208,45 +216,29 @@ export function BeritaSection({
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
-      setShareNote(
-        isPrivatePreviewOrigin()
-          ? 'Link berita tersalin. Catatan: URL pratinjau/localhost masih terlindungi login & belum publik, sehingga WhatsApp baru bisa menampilkan pratinjau foto otomatis setelah aplikasi diakses lewat domain publik.'
-          : 'Link berita tersalin (pratinjau judul & foto berita otomatis tampil saat ditempel di WhatsApp/medsos).'
-      );
+      setShareNote(getSharePreviewNotice('berita'));
       window.setTimeout(() => setCopiedLink(false), 3000);
     } catch {
       setShareNote(`Salin tautan berikut: ${shareUrl}`);
     }
   };
 
-  const resolveShareImageFile = async (item: NewsItem): Promise<File | null> => {
-    if (!item.imageUrl) return null;
-    const sources = item.imageUrl.startsWith('data:image/')
-      ? [item.imageUrl, `/api/news/${encodeURIComponent(item.id)}/image.jpg`]
-      : [`/api/news/${encodeURIComponent(item.id)}/image.jpg`];
-
-    for (const src of sources) {
-      try {
-        const res = await fetch(src);
-        if (!res.ok) continue;
-        const blob = await res.blob();
-        if (!blob.type.startsWith('image/')) continue;
-        const ext = blob.type.includes('png')
-          ? 'png'
-          : blob.type.includes('webp')
-            ? 'webp'
-            : 'jpg';
-        return new File([blob], `${item.id}.${ext}`, { type: blob.type });
-      } catch {
-        // try next source
+  const handleDownloadShareCard = async (item: NewsItem) => {
+    setSharingNative(true);
+    try {
+      const cardFile = await createNewsShareCardFile(item, regionCode);
+      if (cardFile) {
+        triggerDownloadFile(cardFile);
+        setShareNote('Kartu pratinjau berita (JPG) diunduh. Lampirkan ke WhatsApp agar pratinjau langsung tampak.');
       }
+    } finally {
+      setSharingNative(false);
     }
-    return null;
   };
 
   const handleNativeShare = async (item: NewsItem) => {
     const shareUrl = buildShareUrl(item);
-    const shareText = `${item.title}\n\n${item.summary || item.content.slice(0, 140)}`;
+    const shareText = buildNewsWhatsAppText(item);
     setShareNote(null);
 
     if (typeof navigator.share !== 'function') {
@@ -256,13 +248,13 @@ export function BeritaSection({
 
     setSharingNative(true);
     try {
-      const imageFile = await resolveShareImageFile(item);
+      const cardFile = await createNewsShareCardFile(item, regionCode);
 
-      const fileSharePayload: ShareData | null = imageFile
+      const fileSharePayload: ShareData | null = cardFile
         ? {
             title: item.title,
-            text: `${shareText}\n\nBaca selengkapnya: ${shareUrl}`,
-            files: [imageFile],
+            text: shareText,
+            files: [cardFile],
           }
         : null;
 
@@ -544,9 +536,7 @@ export function BeritaSection({
                     </button>
 
                     <a
-                      href={`https://wa.me/?text=${encodeURIComponent(
-                        `${readingNews.title}\n${readingNews.summary || ''}\n\nBaca selengkapnya: ${buildShareUrl(readingNews)}`
-                      )}`}
+                      href={`https://wa.me/?text=${encodeURIComponent(buildNewsWhatsAppText(readingNews))}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
@@ -554,6 +544,17 @@ export function BeritaSection({
                       <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>WhatsApp</span>
                     </a>
+
+                    <button
+                      type="button"
+                      disabled={sharingNative}
+                      onClick={() => handleDownloadShareCard(readingNews)}
+                      title="Unduh kartu pratinjau JPG untuk dikirim ke WhatsApp"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <ImageDown className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Kartu</span>
+                    </button>
 
                     <button
                       type="button"

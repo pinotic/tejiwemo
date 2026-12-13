@@ -4,6 +4,7 @@ import {
   Copy,
   FileText,
   Home,
+  ImageDown,
   MapPin,
   MessageCircle,
   Search,
@@ -19,6 +20,12 @@ import {
   getDivisionShortLabel,
   getMonthKey,
 } from '../lib/format';
+import {
+  buildCleanShareUrl,
+  createNotulenShareCardFile,
+  getSharePreviewNotice,
+  triggerDownloadFile,
+} from '../lib/shareCard';
 import type { DivisionInfo, MeetingNoteItem } from '../types';
 
 interface NotulenRapatSectionProps {
@@ -41,6 +48,7 @@ export function NotulenRapatSection({
   const [searchQuery, setSearchQuery] = useState('');
   const [internalSelectedNote, setInternalSelectedNote] = useState<MeetingNoteItem | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [sharingNative, setSharingNative] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
 
   const selectedNote = useMemo(() => {
@@ -60,8 +68,7 @@ export function NotulenRapatSection({
     onSelectNotulenId?.(note ? note.id : null);
   };
 
-  const buildShareUrl = (note: MeetingNoteItem) =>
-    `${window.location.origin}/?notulen=${encodeURIComponent(note.id)}`;
+  const buildShareUrl = (note: MeetingNoteItem) => buildCleanShareUrl('notulen', note.id);
 
   const buildWhatsAppText = (note: MeetingNoteItem) => {
     const shareUrl = buildShareUrl(note);
@@ -95,29 +102,66 @@ export function NotulenRapatSection({
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
-      setShareNote('Link notulen rapat tersalin.');
-      window.setTimeout(() => setCopiedLink(false), 2500);
+      setShareNote(getSharePreviewNotice('notulen rapat'));
+      window.setTimeout(() => setCopiedLink(false), 3000);
     } catch {
       setShareNote(`Salin tautan berikut: ${shareUrl}`);
     }
   };
 
+  const handleDownloadShareCard = async (note: MeetingNoteItem) => {
+    setSharingNative(true);
+    try {
+      const groupLabel = getDivisionShortLabel(note.divisionId, divisions);
+      const cardFile = await createNotulenShareCardFile(note, groupLabel, regionCode);
+      if (cardFile) {
+        triggerDownloadFile(cardFile);
+        setShareNote('Kartu pratinjau notulen (JPG) diunduh. Lampirkan ke WhatsApp agar pratinjau langsung tampak.');
+      }
+    } finally {
+      setSharingNative(false);
+    }
+  };
+
   const handleNativeShare = async (note: MeetingNoteItem) => {
     const shareUrl = buildShareUrl(note);
+    const shareText = buildWhatsAppText(note);
     setShareNote(null);
     if (typeof navigator.share !== 'function') {
       await handleCopyShareLink(note);
       return;
     }
+    setSharingNative(true);
     try {
+      const groupLabel = getDivisionShortLabel(note.divisionId, divisions);
+      const cardFile = await createNotulenShareCardFile(note, groupLabel, regionCode);
+      const filePayload: ShareData | null = cardFile
+        ? {
+            title: `Notulen Rapat: ${note.title}`,
+            text: shareText,
+            files: [cardFile],
+          }
+        : null;
+
+      if (filePayload && navigator.canShare?.(filePayload)) {
+        try {
+          await navigator.share(filePayload);
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+        }
+      }
+
       await navigator.share({
         title: `Notulen Rapat: ${note.title}`,
-        text: buildWhatsAppText(note),
+        text: shareText,
         url: shareUrl,
       });
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
       await handleCopyShareLink(note);
+    } finally {
+      setSharingNative(false);
     }
   };
 
@@ -510,11 +554,12 @@ export function NotulenRapatSection({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    disabled={sharingNative}
                     onClick={() => handleNativeShare(selectedNote)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
                   >
                     <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Bagikan</span>
+                    <span>{sharingNative ? 'Menyiapkan...' : 'Bagikan'}</span>
                   </button>
 
                   <a
@@ -526,6 +571,17 @@ export function NotulenRapatSection({
                     <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>WhatsApp</span>
                   </a>
+
+                  <button
+                    type="button"
+                    disabled={sharingNative}
+                    onClick={() => handleDownloadShareCard(selectedNote)}
+                    title="Unduh kartu pratinjau JPG untuk dikirim ke WhatsApp"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <ImageDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Kartu</span>
+                  </button>
 
                   <button
                     type="button"

@@ -7,9 +7,11 @@ import {
   ChevronUp,
   Clock,
   Copy,
+  ImageDown,
   MapPin,
   MessageCircle,
   Plus,
+  Share2,
   Users,
   X,
 } from 'lucide-react';
@@ -23,6 +25,12 @@ import {
   getLatestMonthKey,
   getTodayDateKey,
 } from '../lib/format';
+import {
+  buildCleanShareUrl,
+  createAgendaShareCardFile,
+  getSharePreviewNotice,
+  triggerDownloadFile,
+} from '../lib/shareCard';
 import type { AgendaItem, DivisionId, DivisionInfo, UserRole } from '../types';
 
 interface AgendaSectionProps {
@@ -63,6 +71,8 @@ export function AgendaSection({
 }: AgendaSectionProps) {
   const [selectedDivision, setSelectedDivision] = useState<'all' | DivisionId>('all');
   const [copiedAgendaId, setCopiedAgendaId] = useState<string | null>(null);
+  const [sharingAgendaId, setSharingAgendaId] = useState<string | null>(null);
+  const [shareNoteMap, setShareNoteMap] = useState<Record<string, string>>({});
   const [rsvpMap, setRsvpMap] = useState<Record<string, string>>(loadInitialRsvpMap);
   const [expandedAttendeesId, setExpandedAttendeesId] = useState<string | null>(null);
   const [rsvpTargetAgenda, setRsvpTargetAgenda] = useState<AgendaItem | null>(null);
@@ -122,12 +132,12 @@ export function AgendaSection({
   }, [selectedAgendaId, agenda]);
 
   const buildAgendaShareUrl = (item: AgendaItem) =>
-    `${window.location.origin}/?agenda=${encodeURIComponent(item.id)}`;
+    buildCleanShareUrl('agenda', item.id);
 
-  const buildAgendaWhatsAppHref = (item: AgendaItem) => {
+  const buildAgendaWhatsAppText = (item: AgendaItem) => {
     const shareUrl = buildAgendaShareUrl(item);
     const divLabel = getDivisionShortLabel(item.divisionId, divisions);
-    const text = [
+    return [
       `*Agenda ${regionCode}: ${item.title}*`,
       `Divisi: ${divLabel} · ${item.category}`,
       `Tanggal: ${formatDateId(item.date)}`,
@@ -138,19 +148,85 @@ export function AgendaSection({
     ]
       .filter(Boolean)
       .join('\n');
-    return `https://wa.me/?text=${encodeURIComponent(text)}`;
   };
+
+  const buildAgendaWhatsAppHref = (item: AgendaItem) =>
+    `https://wa.me/?text=${encodeURIComponent(buildAgendaWhatsAppText(item))}`;
 
   const handleCopyAgendaLink = async (item: AgendaItem) => {
     const shareUrl = buildAgendaShareUrl(item);
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedAgendaId(item.id);
+      setShareNoteMap((prev) => ({
+        ...prev,
+        [item.id]: getSharePreviewNotice('agenda'),
+      }));
       window.setTimeout(() => {
         setCopiedAgendaId((prev) => (prev === item.id ? null : prev));
-      }, 2500);
+      }, 3000);
     } catch {
-      // ignore clipboard errors
+      setShareNoteMap((prev) => ({
+        ...prev,
+        [item.id]: `Salin tautan berikut: ${shareUrl}`,
+      }));
+    }
+  };
+
+  const handleDownloadAgendaCard = async (item: AgendaItem) => {
+    setSharingAgendaId(item.id);
+    try {
+      const divLabel = getDivisionShortLabel(item.divisionId, divisions);
+      const cardFile = await createAgendaShareCardFile(item, divLabel, regionCode);
+      if (cardFile) {
+        triggerDownloadFile(cardFile);
+        setShareNoteMap((prev) => ({
+          ...prev,
+          [item.id]:
+            'Kartu pratinjau agenda (JPG) diunduh. Lampirkan ke WhatsApp agar pratinjau langsung tampak.',
+        }));
+      }
+    } finally {
+      setSharingAgendaId(null);
+    }
+  };
+
+  const handleNativeShareAgenda = async (item: AgendaItem) => {
+    const shareUrl = buildAgendaShareUrl(item);
+    const shareText = buildAgendaWhatsAppText(item);
+    if (typeof navigator.share !== 'function') {
+      await handleCopyAgendaLink(item);
+      return;
+    }
+    setSharingAgendaId(item.id);
+    try {
+      const divLabel = getDivisionShortLabel(item.divisionId, divisions);
+      const cardFile = await createAgendaShareCardFile(item, divLabel, regionCode);
+      const filePayload: ShareData | null = cardFile
+        ? {
+            title: `Agenda ${regionCode}: ${item.title}`,
+            text: shareText,
+            files: [cardFile],
+          }
+        : null;
+      if (filePayload && navigator.canShare?.(filePayload)) {
+        try {
+          await navigator.share(filePayload);
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+        }
+      }
+      await navigator.share({
+        title: `Agenda ${regionCode}: ${item.title}`,
+        text: shareText,
+        url: shareUrl,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      await handleCopyAgendaLink(item);
+    } finally {
+      setSharingAgendaId(null);
     }
   };
 
@@ -494,6 +570,16 @@ export function AgendaSection({
                         <span>{isAttending ? 'Terkonfirmasi Hadir' : 'Konfirmasi Hadir'}</span>
                       </button>
 
+                      <button
+                        type="button"
+                        disabled={sharingAgendaId === item.id}
+                        onClick={() => handleNativeShareAgenda(item)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{sharingAgendaId === item.id ? 'Menyiapkan...' : 'Bagikan'}</span>
+                      </button>
+
                       <a
                         href={buildAgendaWhatsAppHref(item)}
                         target="_blank"
@@ -503,6 +589,18 @@ export function AgendaSection({
                         <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>WhatsApp</span>
                       </a>
+
+                      <button
+                        type="button"
+                        disabled={sharingAgendaId === item.id}
+                        onClick={() => handleDownloadAgendaCard(item)}
+                        title="Unduh kartu pratinjau JPG untuk dikirim ke WhatsApp"
+                        aria-label={`Unduh kartu agenda ${item.title}`}
+                        className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <ImageDown className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Kartu</span>
+                      </button>
 
                       <button
                         type="button"
@@ -520,6 +618,10 @@ export function AgendaSection({
                       </button>
                     </div>
                   </div>
+
+                  {shareNoteMap[item.id] && (
+                    <p className="text-[11px] text-emerald-800">{shareNoteMap[item.id]}</p>
+                  )}
 
                   {role === 'pengurus' && isExpanded && (
                     <div className="pt-3 border-t border-slate-100">

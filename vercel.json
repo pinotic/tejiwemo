@@ -55,6 +55,18 @@
       "destination": "/api/index"
     },
     {
+      "source": "/berita/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/notulen/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/agenda/(.*)",
+      "destination": "/api/index"
+    },
+    {
       "source": "/((?!api/|assets/|firebase-messaging-sw\\.js).*)",
       "destination": "/index.html"
     }

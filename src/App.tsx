@@ -86,14 +86,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const applyDeepLink = (searchString: string) => {
+    const applyDeepLink = (pathname: string, searchString: string) => {
       const params = new URLSearchParams(searchString);
       const tabParam = params.get('tab');
       const proposalParam = params.get('proposalId');
-      const beritaParam = params.get('berita');
-      const notulenParam = params.get('notulen');
-      const agendaParam = params.get('agenda');
+      let beritaParam = params.get('berita');
+      let notulenParam = params.get('notulen');
+      let agendaParam = params.get('agenda');
       const alertParam = params.get('alertId');
+
+      const beritaPath = /^\/berita\/([^/?#]+)$/i.exec(pathname);
+      const notulenPath = /^\/notulen\/([^/?#]+)$/i.exec(pathname);
+      const agendaPath = /^\/agenda\/([^/?#]+)$/i.exec(pathname);
+      if (!beritaParam && beritaPath) beritaParam = decodeURIComponent(beritaPath[1]);
+      if (!notulenParam && notulenPath) notulenParam = decodeURIComponent(notulenPath[1]);
+      if (!agendaParam && agendaPath) agendaParam = decodeURIComponent(agendaPath[1]);
+
       const validTabs: NavTab[] = ['ringkasan', 'berita', 'kas', 'notulen', 'usulan', 'agenda'];
       if (tabParam && validTabs.includes(tabParam as NavTab)) {
         setPortalRoute('warga');
@@ -125,20 +133,32 @@ export default function App() {
       }
     };
 
-    if (window.location.search) {
+    if (window.location.search || /^\/(?:berita|notulen|agenda)\/[^/]+/i.test(window.location.pathname)) {
+      const initialPath = window.location.pathname || '/';
       const initialParams = new URLSearchParams(window.location.search);
-      const initialBerita = initialParams.get('berita');
-      const initialNotulen = initialParams.get('notulen');
-      const initialAgenda = initialParams.get('agenda');
-      applyDeepLink(window.location.search);
-      const basePath = window.location.pathname || '/';
+      const initialBerita =
+        initialParams.get('berita') ||
+        (/^\/berita\/([^/?#]+)$/i.exec(initialPath)?.[1]
+          ? decodeURIComponent(/^\/berita\/([^/?#]+)$/i.exec(initialPath)![1])
+          : null);
+      const initialNotulen =
+        initialParams.get('notulen') ||
+        (/^\/notulen\/([^/?#]+)$/i.exec(initialPath)?.[1]
+          ? decodeURIComponent(/^\/notulen\/([^/?#]+)$/i.exec(initialPath)![1])
+          : null);
+      const initialAgenda =
+        initialParams.get('agenda') ||
+        (/^\/agenda\/([^/?#]+)$/i.exec(initialPath)?.[1]
+          ? decodeURIComponent(/^\/agenda\/([^/?#]+)$/i.exec(initialPath)![1])
+          : null);
+      applyDeepLink(initialPath, window.location.search);
       const nextUrl = initialBerita
-        ? `${basePath}?berita=${encodeURIComponent(initialBerita)}`
+        ? `/berita/${encodeURIComponent(initialBerita)}`
         : initialNotulen
-          ? `${basePath}?notulen=${encodeURIComponent(initialNotulen)}`
+          ? `/notulen/${encodeURIComponent(initialNotulen)}`
           : initialAgenda
-            ? `${basePath}?agenda=${encodeURIComponent(initialAgenda)}`
-            : basePath;
+            ? `/agenda/${encodeURIComponent(initialAgenda)}`
+            : '/';
       window.history.replaceState({}, '', nextUrl);
     }
 
@@ -147,8 +167,8 @@ export default function App() {
       if (msg?.type === 'PORTAL_NAVIGATE' && msg.url) {
         try {
           const parsed = new URL(msg.url, window.location.origin);
-          if (parsed.search) {
-            applyDeepLink(parsed.search);
+          if (parsed.search || /^\/(?:berita|notulen|agenda)\/[^/]+/i.test(parsed.pathname)) {
+            applyDeepLink(parsed.pathname, parsed.search);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }
         } catch {
@@ -191,8 +211,7 @@ export default function App() {
     if (window.location.pathname === '/pengurus' || window.location.pathname === '/superadmin') {
       return;
     }
-    const basePath = window.location.pathname || '/';
-    const nextUrl = value ? `${basePath}?${key}=${encodeURIComponent(value)}` : basePath;
+    const nextUrl = value ? `/${key}/${encodeURIComponent(value)}` : '/';
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       window.history.replaceState({}, '', nextUrl);
     }
