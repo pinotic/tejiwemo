@@ -344,3 +344,246 @@ export type RtRealtimeEvent =
   | { type: 'notifications:read'; payload: { id?: string; all?: boolean } }
   | { type: 'notification:deleted'; payload: { notificationId: string } }
   | { type: 'notifications:cleared'; payload: Record<string, never> };
+
+// --- Generator Surat Otomatis RT.01 / RW.05 (Private Pengurus Store) ---
+
+export type LetterCode =
+  | 'SK-KTP'
+  | 'SK-KK'
+  | 'SK-DOM'
+  | 'SK-USAHA'
+  | 'SK-TM'
+  | 'SK-AHLI'
+  | 'SK-KEL'
+  | 'SK-SKCK'
+  | 'UND'
+  | 'PMB'
+  | 'SK-KEP';
+
+export type LetterStatus = 'active' | 'cancelled';
+
+export type SignatureMode = 'manual' | 'digital';
+
+export interface OverlayPlacement {
+  offsetX: number; // in mm relative to default anchor (-60..60)
+  offsetY: number; // in mm relative to default anchor (-40..40)
+  scale: number; // percentage (40..180)
+}
+
+export interface LetterKopSettings {
+  logoLeftUrl: string;
+  logoRightUrl: string;
+  line1: string;
+  line2: string;
+  line3: string;
+  motto: string;
+}
+
+export interface LetterSettings {
+  kop: LetterKopSettings;
+  regionTag: string; // e.g. 'RT.01/RW.05'
+  cityName: string; // e.g. 'Malang'
+  ketuaName: string;
+  sekretarisName: string;
+  ketuaSignatureUrl: string;
+  sekretarisSignatureUrl: string;
+  stampImageUrl: string;
+  ketuaPlacement: OverlayPlacement;
+  sekretarisPlacement: OverlayPlacement;
+  stampPlacement: OverlayPlacement;
+  startNumberByYear: Record<string, number>;
+}
+
+export interface ApplicantData {
+  fullName: string;
+  nik: string;
+  noKk: string;
+  birthPlaceDate: string;
+  gender: 'Laki-laki' | 'Perempuan';
+  religion: string;
+  maritalStatus: string;
+  occupation: string;
+  nationality: string;
+  address: string;
+}
+
+export interface FamilyMemberRow {
+  id: string;
+  name: string;
+  nik: string;
+  relation: string;
+}
+
+export interface HeirRow {
+  id: string;
+  name: string;
+  nik: string;
+  age: string;
+  relation: string;
+}
+
+export interface SkDiktumItem {
+  id: string;
+  text: string;
+}
+
+export interface SkLampiranRow {
+  id: string;
+  jabatan: string;
+  nama: string;
+}
+
+export interface LetterTextBlocks {
+  openingText: string;
+  bodyParagraphs: string[];
+  closingText: string;
+  extraNote?: string;
+}
+
+export interface LetterFormData {
+  code: LetterCode;
+  letterDate: string; // YYYY-MM-DD
+  signatureMode: SignatureMode;
+  ketuaName: string;
+  sekretarisName: string;
+
+  // Common applicant block (SK-KTP, SK-KK, SK-DOM, SK-USAHA, SK-TM, SK-SKCK)
+  applicant: ApplicantData;
+
+  // SK-KTP
+  ktpRequestType: 'Baru' | 'Perpanjangan data' | 'Hilang' | 'Rusak' | 'Perubahan data';
+
+  // SK-KK
+  kkRequestType:
+    | 'KK Baru'
+    | 'Tambah Anggota'
+    | 'Kurang Anggota'
+    | 'Perubahan Data'
+    | 'Hilang'
+    | 'Rusak';
+  kkNotes: string;
+  kkMembers: FamilyMemberRow[];
+
+  // SK-DOM
+  domOriginAddress: string;
+  domSince: string;
+
+  // SK-USAHA
+  businessName: string;
+  businessType: string;
+  businessAddress: string;
+  businessYear: string;
+
+  // SK-TM
+  monthlyIncome: string;
+  dependentsCount: string;
+  beneficiaryName: string;
+  beneficiaryRelation: string;
+
+  // Shared purpose (DOM, USAHA, TM, AHLI, SKCK)
+  purpose: string;
+
+  // SK-AHLI
+  ahliDeceasedName: string;
+  ahliDeceasedNik: string;
+  ahliDeceasedAddress: string;
+  ahliDeathDate: string;
+  ahliDeathPlace: string;
+  heirs: HeirRow[];
+  witness1Name: string;
+  witness2Name: string;
+
+  // SK-KEL
+  kelSubType: 'kelahiran' | 'kematian';
+  // Kelahiran
+  childName: string;
+  childGender: 'laki-laki' | 'perempuan';
+  birthDay: string;
+  birthDate: string;
+  birthTime: string;
+  birthPlace: string;
+  childOrder: string;
+  fatherName: string;
+  fatherNik: string;
+  motherName: string;
+  motherNik: string;
+  birthAddress: string;
+  birthReporterName: string;
+  // Kematian
+  deathDeceasedName: string;
+  deathDeceasedNik: string;
+  deathDeceasedAge: string;
+  deathAddress: string;
+  deathDay: string;
+  deathDate: string;
+  deathTime: string;
+  deathPlace: string;
+  deathCause: string;
+  burialPlace: string;
+  deathReporterName: string;
+  deathReporterRelation: string;
+
+  // UND
+  undSubject: string;
+  undRecipient: string;
+  undDayDate: string;
+  undTime: string;
+  undHost: string;
+  undPlace: string;
+  undEvent: string;
+  undIncludePaperlessNote: boolean;
+  undPaperlessNote: string;
+
+  // PMB
+  pmbSubject: string;
+  pmbRecipient: string;
+  pmbBody: string;
+  pmbEffectiveDate: string;
+
+  // SK-KEP
+  skTemplate: 'pengurus' | 'umum';
+  skTentang: string;
+  skMasaBakti: string;
+  skPerda: string;
+  skMenimbang: string[];
+  skMengingat: string[];
+  skTanggalMusyawarah: string;
+  skTempatMusyawarah: string;
+  skDiktum: SkDiktumItem[];
+  skTanggalBerlaku: string;
+  skLampiranMembers: SkLampiranRow[];
+
+  // Editable custom text overrides (before saving / anytime before commit)
+  isCustomText: boolean;
+  customTextBlocks?: LetterTextBlocks;
+}
+
+export interface LetterRecord {
+  id: string;
+  seqNumber: number;
+  year: number;
+  monthRoman: string;
+  code: LetterCode;
+  letterNumber: string;
+  status: LetterStatus;
+  applicantSummary: string;
+  primaryNik?: string;
+  formData: LetterFormData;
+  kopSnapshot: LetterKopSettings;
+  regionTagSnapshot: string;
+  cityNameSnapshot: string;
+  renderedText: LetterTextBlocks;
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  updatedBy?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancelledReason?: string;
+}
+
+export interface LettersWorkspacePayload {
+  settings: LetterSettings;
+  letters: LetterRecord[];
+}
+

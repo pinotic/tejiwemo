@@ -20,10 +20,16 @@ import type {
   DivisionId,
   DivisionInfo,
   HeroConfig,
+  LetterCode,
+  LetterFormData,
+  LetterRecord,
+  LetterSettings,
+  LettersWorkspacePayload,
   MeetingNoteItem,
   NewsItem,
   NotificationItem,
   OfficialsSortMode,
+  OverlayPlacement,
   PengurusPermission,
   ProposalItem,
   ProposalStatus,
@@ -41,6 +47,15 @@ import {
   normalizePermissions,
   userHasPermission,
 } from './src/lib/permissions.ts';
+import {
+  createDefaultLetterSettings,
+  deriveApplicantSummary,
+  derivePrimaryNik,
+  extractDateParts,
+  formatLetterNumber,
+  getEffectiveTextBlocks,
+  validateLetterForm,
+} from './src/lib/letterTemplates.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,6 +63,7 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'rt-state.json');
 const AUTH_FILE = path.join(DATA_DIR, 'rt-auth.json');
+const LETTERS_FILE = path.join(DATA_DIR, 'rt-letters.json');
 const FCM_TOKENS_FILE = path.join(DATA_DIR, 'rt-fcm-tokens.json');
 
 const IS_SERVERLESS = Boolean(
@@ -656,6 +672,8 @@ async function sendFcmPushForAlert(
 
 let dirtyState = false;
 let dirtyAuth = false;
+let dirtyLetters = false;
+let lettersTableMissing = false;
 
 const VALID_STATUSES: ProposalStatus[] = [
   'Diajukan',
@@ -1953,6 +1971,183 @@ function loadAuthStore(): AuthStoreData {
 
 let authStore: AuthStoreData = loadAuthStore();
 
+// --- Private Letters & Signatures Store (Strictly Isolated from public RtSnapshotState) ---
+const VALID_LETTER_CODES = new Set<LetterCode>([
+  'SK-KTP',
+  'SK-KK',
+  'SK-DOM',
+  'SK-USAHA',
+  'SK-TM',
+  'SK-AHLI',
+  'SK-KEL',
+  'SK-SKCK',
+  'UND',
+  'PMB',
+  'SK-KEP',
+]);
+
+function isSafeLetterImageUrl(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  if (trimmed.length > 1_200_000) return false;
+  if (trimmed.startsWith('/assets/')) return true;
+  if (/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return true;
+  }
+  if (/^https:\/\/[^\s]+$/i.test(trimmed)) return true;
+  return false;
+}
+
+function clampOverlayPlacement(
+  raw: unknown,
+  fallback: OverlayPlacement
+): OverlayPlacement {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const obj = raw as Partial<OverlayPlacement>;
+  const offsetX =
+    typeof obj.offsetX === 'number' && Number.isFinite(obj.offsetX)
+      ? Math.max(-60, Math.min(60, obj.offsetX))
+      : fallback.offsetX;
+  const offsetY =
+    typeof obj.offsetY === 'number' && Number.isFinite(obj.offsetY)
+      ? Math.max(-40, Math.min(40, obj.offsetY))
+      : fallback.offsetY;
+  const scale =
+    typeof obj.scale === 'number' && Number.isFinite(obj.scale)
+      ? Math.max(40, Math.min(180, obj.scale))
+      : fallback.scale;
+  return { offsetX, offsetY, scale };
+}
+
+function normalizeLetterSettings(raw: unknown): LetterSettings {
+  const def = createDefaultLetterSettings();
+  if (!raw || typeof raw !== 'object') return def;
+  const obj = raw as Partial<LetterSettings>;
+  const rawKop = obj.kop || ({} as Partial<LetterSettings['kop']>);
+
+  const startMap: Record<string, number> = {};
+  if (obj.startNumberByYear && typeof obj.startNumberByYear === 'object') {
+    for (const [yr, val] of Object.entries(obj.startNumberByYear)) {
+      if (/^\d{4}$/.test(yr)) {
+        const n = Number(val);
+        if (Number.isFinite(n) && n >= 1 && n <= 999999) {
+          startMap[yr] = Math.floor(n);
+        }
+      }
+    }
+  }
+
+  return {
+    kop: {
+      logoLeftUrl: isSafeLetterImageUrl(rawKop.logoLeftUrl)
+        ? String(rawKop.logoLeftUrl).trim()
+        : def.kop.logoLeftUrl,
+      logoRightUrl: isSafeLetterImageUrl(rawKop.logoRightUrl)
+        ? String(rawKop.logoRightUrl).trim()
+        : def.kop.logoRightUrl,
+      line1:
+        typeof rawKop.line1 === 'string'
+          ? rawKop.line1.trim().slice(0, 120)
+          : def.kop.line1,
+      line2:
+        typeof rawKop.line2 === 'string'
+          ? rawKop.line2.trim().slice(0, 120)
+          : def.kop.line2,
+      line3:
+        typeof rawKop.line3 === 'string'
+          ? rawKop.line3.trim().slice(0, 120)
+          : def.kop.line3,
+      motto:
+        typeof rawKop.motto === 'string'
+          ? rawKop.motto.trim().slice(0, 200)
+          : def.kop.motto,
+    },
+    regionTag:
+      typeof obj.regionTag === 'string' && obj.regionTag.trim()
+        ? obj.regionTag.trim().slice(0, 40)
+        : def.regionTag,
+    cityName:
+      typeof obj.cityName === 'string' && obj.cityName.trim()
+        ? obj.cityName.trim().slice(0, 60)
+        : def.cityName,
+    ketuaName:
+      typeof obj.ketuaName === 'string'
+        ? obj.ketuaName.trim().slice(0, 80)
+        : def.ketuaName,
+    sekretarisName:
+      typeof obj.sekretarisName === 'string'
+        ? obj.sekretarisName.trim().slice(0, 80)
+        : def.sekretarisName,
+    ketuaSignatureUrl: isSafeLetterImageUrl(obj.ketuaSignatureUrl)
+      ? String(obj.ketuaSignatureUrl).trim()
+      : '',
+    sekretarisSignatureUrl: isSafeLetterImageUrl(obj.sekretarisSignatureUrl)
+      ? String(obj.sekretarisSignatureUrl).trim()
+      : '',
+    stampImageUrl: isSafeLetterImageUrl(obj.stampImageUrl)
+      ? String(obj.stampImageUrl).trim()
+      : '',
+    ketuaPlacement: clampOverlayPlacement(obj.ketuaPlacement, def.ketuaPlacement),
+    sekretarisPlacement: clampOverlayPlacement(
+      obj.sekretarisPlacement,
+      def.sekretarisPlacement
+    ),
+    stampPlacement: clampOverlayPlacement(obj.stampPlacement, def.stampPlacement),
+    startNumberByYear: startMap,
+  };
+}
+
+function createSeedLettersStore(): LettersWorkspacePayload {
+  return {
+    settings: createDefaultLetterSettings(),
+    letters: [],
+  };
+}
+
+function saveLettersStore(store: LettersWorkspacePayload): void {
+  dirtyLetters = true;
+  if (isSupabaseActive() || IS_SERVERLESS) {
+    return;
+  }
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(LETTERS_FILE, JSON.stringify(store, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('Failed to persist rt-letters.json:', err);
+  }
+}
+
+function loadLettersStore(): LettersWorkspacePayload {
+  if (isSupabaseActive() || IS_SERVERLESS) {
+    return createSeedLettersStore();
+  }
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (fs.existsSync(LETTERS_FILE)) {
+      const raw = fs.readFileSync(LETTERS_FILE, 'utf-8');
+      const parsed = JSON.parse(raw) as Partial<LettersWorkspacePayload>;
+      if (parsed && typeof parsed === 'object') {
+        return {
+          settings: normalizeLetterSettings(parsed.settings),
+          letters: Array.isArray(parsed.letters) ? parsed.letters : [],
+        };
+      }
+    }
+  } catch (err) {
+    console.error('Failed to load rt-letters.json, initializing clean store:', err);
+  }
+  const seed = createSeedLettersStore();
+  saveLettersStore(seed);
+  return seed;
+}
+
+let lettersStore: LettersWorkspacePayload = loadLettersStore();
+
 interface SupabaseAuthUserRow {
   id: string;
   username: string;
@@ -2050,8 +2245,42 @@ async function syncFromSupabase(): Promise<void> {
     await persistAuthUsersToSupabase(seedAuth.users);
   }
 
+  // Load private letters & signatures store (isolated table with service_role-only RLS)
+  const { data: lettersRow, error: lettersErr } = await supabaseAdmin
+    .from('rt_letters_store')
+    .select('data')
+    .eq('id', 'main')
+    .maybeSingle();
+
+  if (lettersErr) {
+    if (/does not exist|schema cache|Could not find the table/i.test(lettersErr.message)) {
+      lettersTableMissing = true;
+    } else {
+      throw new Error(`Supabase rt_letters_store read error: ${lettersErr.message}`);
+    }
+  } else {
+    lettersTableMissing = false;
+    if (lettersRow?.data && typeof lettersRow.data === 'object') {
+      const parsedLetters = lettersRow.data as Partial<LettersWorkspacePayload>;
+      lettersStore = {
+        settings: normalizeLetterSettings(parsedLetters.settings),
+        letters: Array.isArray(parsedLetters.letters) ? parsedLetters.letters : [],
+      };
+    } else {
+      const seedLetters = createSeedLettersStore();
+      lettersStore = seedLetters;
+      await supabaseAdmin
+        .from('rt_letters_store')
+        .upsert(
+          { id: 'main', data: seedLetters, updated_at: new Date().toISOString() },
+          { onConflict: 'id' }
+        );
+    }
+  }
+
   dirtyState = false;
   dirtyAuth = false;
+  dirtyLetters = false;
 }
 
 async function persistAuthUsersToSupabase(users: StoredAuthUser[]): Promise<void> {
@@ -2150,6 +2379,23 @@ async function flushSupabasePersistence(): Promise<void> {
   if (dirtyAuth) {
     await persistAuthUsersToSupabase(authStore.users);
     dirtyAuth = false;
+  }
+  if (dirtyLetters) {
+    if (lettersTableMissing) {
+      throw new Error(
+        'Tabel Supabase rt_letters_store belum dibuat. Jalankan pembaruan file supabase/schema.sql di SQL Editor Supabase.'
+      );
+    }
+    const { error: lettersSaveErr } = await supabaseAdmin
+      .from('rt_letters_store')
+      .upsert(
+        { id: 'main', data: lettersStore, updated_at: new Date().toISOString() },
+        { onConflict: 'id' }
+      );
+    if (lettersSaveErr) {
+      throw new Error(`Supabase rt_letters_store upsert error: ${lettersSaveErr.message}`);
+    }
+    dirtyLetters = false;
   }
 }
 
@@ -2288,7 +2534,7 @@ function requireSuperadmin(
 }
 
 const app = express();
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '6mb' }));
 
 // Health endpoint runs before Supabase sync so deployment checks always return diagnostics
 app.get('/api/health', async (_req, res) => {
@@ -2575,7 +2821,7 @@ if (USE_SUPABASE || IS_SERVERLESS) {
       await syncFromSupabase();
       const origJson = res.json.bind(res);
       res.json = ((body: unknown) => {
-        if (dirtyState || dirtyAuth) {
+        if (dirtyState || dirtyAuth || dirtyLetters) {
           Promise.resolve()
             .then(() => flushSupabasePersistence())
             .then(() => origJson(body))
@@ -2599,6 +2845,7 @@ if (USE_SUPABASE || IS_SERVERLESS) {
         supabaseInitError = rawMsg;
         state = loadState();
         authStore = loadAuthStore();
+        lettersStore = loadLettersStore();
         next();
         return;
       }
@@ -5033,6 +5280,286 @@ app.delete('/api/alerts/:id', requirePengurusPermission('alert_prioritas'), (req
 
   res.json({ ok: true, alertId: id });
 });
+
+// --- Generator Surat Otomatis (Private Authenticated Pengurus Endpoints) ---
+function assertSupabaseLettersReady(res: express.Response): boolean {
+  if (isSupabaseActive() && lettersTableMissing) {
+    res.status(500).json({
+      error:
+        'Tabel rt_letters_store di Supabase belum dibuat. Jalankan skrip terbaru supabase/schema.sql di SQL Editor Supabase.',
+    });
+    return false;
+  }
+  return true;
+}
+
+app.get(
+  '/api/letters/workspace',
+  requirePengurusPermission('surat_undangan'),
+  (_req, res) => {
+    if (!assertSupabaseLettersReady(res)) return;
+    res.json({
+      settings: lettersStore.settings,
+      letters: lettersStore.letters,
+    });
+  }
+);
+
+app.put(
+  '/api/letters/settings',
+  requirePengurusPermission('surat_undangan'),
+  (req, res) => {
+    if (!assertSupabaseLettersReady(res)) return;
+    const rawSettings = (req.body as { settings?: unknown })?.settings ?? req.body;
+    if (!rawSettings || typeof rawSettings !== 'object') {
+      res.status(400).json({ error: 'Format pengaturan surat tidak valid.' });
+      return;
+    }
+    const rawObj = rawSettings as Partial<LetterSettings>;
+    const rawKop = rawObj.kop || ({} as Partial<LetterSettings['kop']>);
+    const imgFields = [
+      rawKop.logoLeftUrl,
+      rawKop.logoRightUrl,
+      rawObj.ketuaSignatureUrl,
+      rawObj.sekretarisSignatureUrl,
+      rawObj.stampImageUrl,
+    ];
+    if (imgFields.some((v) => v !== undefined && !isSafeLetterImageUrl(v))) {
+      res.status(400).json({
+        error:
+          'Format gambar logo/tanda tangan/stempel tidak valid atau melebihi batas ukuran (maks 1.2MB per gambar).',
+      });
+      return;
+    }
+
+    lettersStore.settings = normalizeLetterSettings(rawSettings);
+    saveLettersStore(lettersStore);
+    res.json({ settings: lettersStore.settings });
+  }
+);
+
+app.post(
+  '/api/letters',
+  requirePengurusPermission('surat_undangan'),
+  (req: AuthedRequest, res) => {
+    if (!assertSupabaseLettersReady(res)) return;
+    const body = (req.body || {}) as { formData?: LetterFormData };
+    const formData = body.formData;
+    if (!formData || typeof formData !== 'object' || !VALID_LETTER_CODES.has(formData.code)) {
+      res.status(400).json({ error: 'Data atau jenis surat tidak valid.' });
+      return;
+    }
+
+    const errors = validateLetterForm(formData);
+    if (errors.length > 0) {
+      res.status(400).json({ error: errors[0], errors });
+      return;
+    }
+
+    const { year, romanMonth } = extractDateParts(formData.letterDate);
+    const maxSeqInYear = lettersStore.letters
+      .filter((l) => l.year === year)
+      .reduce((max, l) => Math.max(max, Number(l.seqNumber) || 0), 0);
+    const configuredStart = Number(
+      lettersStore.settings.startNumberByYear?.[String(year)] || 1
+    );
+    let seqNumber = Math.max(maxSeqInYear + 1, Number.isFinite(configuredStart) ? configuredStart : 1);
+
+    const regionTag = lettersStore.settings.regionTag || 'RT.01/RW.05';
+    let letterNumber = formatLetterNumber(seqNumber, formData.code, formData.letterDate, regionTag);
+
+    // Defensive collision guard
+    const usedNumbers = new Set(lettersStore.letters.map((l) => l.letterNumber));
+    const usedYearSeq = new Set(
+      lettersStore.letters.filter((l) => l.year === year).map((l) => l.seqNumber)
+    );
+    while (usedYearSeq.has(seqNumber) || usedNumbers.has(letterNumber)) {
+      seqNumber += 1;
+      letterNumber = formatLetterNumber(seqNumber, formData.code, formData.letterDate, regionTag);
+    }
+
+    const now = new Date().toISOString();
+    const actor = req.authUser?.displayName || 'Pengurus RT';
+    const clonedForm = JSON.parse(JSON.stringify(formData)) as LetterFormData;
+
+    const record: LetterRecord = {
+      id: `ltr-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      seqNumber,
+      year,
+      monthRoman: romanMonth,
+      code: formData.code,
+      letterNumber,
+      status: 'active',
+      applicantSummary: deriveApplicantSummary(clonedForm),
+      primaryNik: derivePrimaryNik(clonedForm),
+      formData: clonedForm,
+      kopSnapshot: { ...lettersStore.settings.kop },
+      regionTagSnapshot: regionTag,
+      cityNameSnapshot: lettersStore.settings.cityName || 'Malang',
+      renderedText: getEffectiveTextBlocks(clonedForm),
+      createdAt: now,
+      createdBy: actor,
+      updatedAt: now,
+      updatedBy: actor,
+    };
+
+    lettersStore.letters = [record, ...lettersStore.letters];
+    saveLettersStore(lettersStore);
+
+    res.status(201).json({ letter: record });
+  }
+);
+
+app.patch(
+  '/api/letters/:id',
+  requirePengurusPermission('surat_undangan'),
+  (req: AuthedRequest, res) => {
+    if (!assertSupabaseLettersReady(res)) return;
+    const { id } = req.params;
+    const idx = lettersStore.letters.findIndex((l) => l.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Arsip surat tidak ditemukan.' });
+      return;
+    }
+
+    const existing = lettersStore.letters[idx];
+    if (existing.status === 'cancelled') {
+      res.status(400).json({
+        error:
+          'Surat yang sudah dibatalkan tidak dapat diubah. Gunakan fitur Duplikat untuk membuat surat baru.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as { formData?: LetterFormData };
+    const formData = body.formData;
+    if (!formData || typeof formData !== 'object' || formData.code !== existing.code) {
+      res.status(400).json({
+        error: 'Jenis surat tidak boleh diubah saat mengedit arsip (nomor surat tetap).',
+      });
+      return;
+    }
+
+    const errors = validateLetterForm(formData);
+    if (errors.length > 0) {
+      res.status(400).json({ error: errors[0], errors });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const actor = req.authUser?.displayName || 'Pengurus RT';
+    const clonedForm = JSON.parse(JSON.stringify(formData)) as LetterFormData;
+
+    // Nomor surat, tahun, bulan romawi, dan seqNumber TETAP tidak berubah saat edit arsip
+    const updated: LetterRecord = {
+      ...existing,
+      applicantSummary: deriveApplicantSummary(clonedForm),
+      primaryNik: derivePrimaryNik(clonedForm),
+      formData: clonedForm,
+      renderedText: getEffectiveTextBlocks(clonedForm),
+      updatedAt: now,
+      updatedBy: actor,
+    };
+
+    lettersStore.letters = lettersStore.letters.map((l) => (l.id === id ? updated : l));
+    saveLettersStore(lettersStore);
+
+    res.json({ letter: updated });
+  }
+);
+
+app.post(
+  '/api/letters/:id/cancel',
+  requirePengurusPermission('surat_undangan'),
+  (req: AuthedRequest, res) => {
+    if (!assertSupabaseLettersReady(res)) return;
+    const { id } = req.params;
+    const idx = lettersStore.letters.findIndex((l) => l.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Arsip surat tidak ditemukan.' });
+      return;
+    }
+
+    const existing = lettersStore.letters[idx];
+    if (existing.status === 'cancelled') {
+      res.json({ letter: existing });
+      return;
+    }
+
+    const reason =
+      typeof (req.body as { reason?: string })?.reason === 'string'
+        ? (req.body as { reason?: string }).reason!.trim().slice(0, 200)
+        : '';
+    const now = new Date().toISOString();
+    const actor = req.authUser?.displayName || 'Pengurus RT';
+
+    const cancelled: LetterRecord = {
+      ...existing,
+      status: 'cancelled',
+      cancelledAt: now,
+      cancelledBy: actor,
+      cancelledReason: reason || 'Dibatalkan oleh pengurus',
+      updatedAt: now,
+      updatedBy: actor,
+    };
+
+    lettersStore.letters = lettersStore.letters.map((l) => (l.id === id ? cancelled : l));
+    saveLettersStore(lettersStore);
+
+    res.json({ letter: cancelled });
+  }
+);
+
+app.post(
+  '/api/letters/restore',
+  requirePengurusPermission('surat_undangan'),
+  (req, res) => {
+    if (!assertSupabaseLettersReady(res)) return;
+    const payload = (req.body || {}) as Partial<LettersWorkspacePayload>;
+    if (!payload || typeof payload !== 'object' || !Array.isArray(payload.letters)) {
+      res.status(400).json({ error: 'File cadangan JSON tidak valid.' });
+      return;
+    }
+
+    const nextSettings = normalizeLetterSettings(payload.settings);
+    const seenNumbers = new Set<string>();
+    const seenIds = new Set<string>();
+    const validLetters: LetterRecord[] = [];
+
+    for (const rawItem of payload.letters) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      if (
+        typeof rawItem.id !== 'string' ||
+        !rawItem.id.trim() ||
+        typeof rawItem.letterNumber !== 'string' ||
+        !rawItem.letterNumber.trim() ||
+        !VALID_LETTER_CODES.has(rawItem.code) ||
+        !rawItem.formData ||
+        typeof rawItem.formData !== 'object'
+      ) {
+        continue;
+      }
+      if (seenIds.has(rawItem.id) || seenNumbers.has(rawItem.letterNumber)) {
+        continue;
+      }
+      seenIds.add(rawItem.id);
+      seenNumbers.add(rawItem.letterNumber);
+      validLetters.push(rawItem);
+    }
+
+    lettersStore = {
+      settings: nextSettings,
+      letters: validLetters,
+    };
+    saveLettersStore(lettersStore);
+
+    res.json({
+      settings: lettersStore.settings,
+      letters: lettersStore.letters,
+      restoredCount: validLetters.length,
+    });
+  }
+);
 
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';

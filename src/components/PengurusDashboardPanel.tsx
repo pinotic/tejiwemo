@@ -60,7 +60,7 @@ import type {
 } from '../types';
 import { PengurusAlertPanel } from './PengurusAlertPanel';
 import { PengurusNotulenPanel } from './PengurusNotulenPanel';
-import { PengurusSuratUndanganPanel } from './PengurusSuratUndanganPanel';
+import { PengurusSuratOtomatisPanel } from './PengurusSuratOtomatisPanel';
 import { InstagramIcon, TikTokIcon, YouTubeIcon } from './SocialLinksBar';
 import { SuperadminSiteSettingsPanel } from './SuperadminSiteSettingsPanel';
 import { SuperadminUsersPanel } from './SuperadminUsersPanel';
@@ -3944,10 +3944,9 @@ export function PengurusDashboardPanel({
         />
       )}
 
-      {/* Tool 13: Generator Surat Undangan RT (PDF) */}
+      {/* Tool 13: Generator Surat Otomatis RT.01 / RW.05 */}
       {activeTool === 'surat_undangan' && userHasPermission(authUser, 'surat_undangan') && (
-        <PengurusSuratUndanganPanel
-          siteSettings={siteSettings}
+        <PengurusSuratOtomatisPanel
           officials={officials}
           agenda={agenda}
         />
@@ -4109,8 +4108,8 @@ export const PENGURUS_TOOL_ITEMS: Array<{
   },
   {
     id: 'surat_undangan',
-    label: 'Surat Undangan',
-    description: 'Buat & unduh surat undangan resmi RT format PDF (Warga, Bapak-Bapak, Ibu-Ibu)',
+    label: 'Generator Surat',
+    description: 'Buat surat keterangan, undangan, pengumuman, SK, cetak A4 & arsip nomor otomatis',
     icon: Mail,
   },
   {

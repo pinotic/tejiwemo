@@ -46,8 +46,8 @@ export const PENGURUS_PERMISSION_OPTIONS: Array<{
   },
   {
     id: 'surat_undangan',
-    label: 'Surat Undangan',
-    hint: 'Buat & unduh surat undangan resmi PDF',
+    label: 'Generator Surat',
+    hint: 'Buat surat keterangan, undangan, SK, arsip & TTD/stempel',
   },
   {
     id: 'buat_berita',
