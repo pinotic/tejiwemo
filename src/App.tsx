@@ -573,6 +573,8 @@ export default function App() {
             {activeTab === 'struktur' && (
               <StrukturPengurusSection
                 regionCode={state.siteSettings.regionCode}
+                officials={state.officials}
+                pkkMembers={state.pkkMembers || []}
                 onBackHome={() => navigateWargaTab('ringkasan')}
               />
             )}

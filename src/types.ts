@@ -22,6 +22,25 @@ export interface RtOfficial {
   photoUrl?: string;
 }
 
+export type PkkGroup =
+  | 'inti'
+  | 'sie'
+  | 'anggota'
+  | 'pokja1'
+  | 'pokja2'
+  | 'pokja3'
+  | 'pokja4';
+
+export interface PkkMember {
+  id: string;
+  name: string;
+  position: string;
+  group: PkkGroup;
+  sieName?: string;
+  note?: string;
+  photoUrl?: string;
+}
+
 export interface DivisionInfo {
   id: DivisionId;
   name: string;
@@ -216,6 +235,7 @@ export interface RtSnapshotState {
   hero: HeroConfig;
   officials: RtOfficial[];
   officialsSortMode?: OfficialsSortMode;
+  pkkMembers?: PkkMember[];
   divisions: DivisionInfo[];
   activities: ActivityItem[];
   treasury: TreasuryTransaction[];
@@ -241,7 +261,8 @@ export type PengurusPermission =
   | 'kelola_usulan'
   | 'kelola_notifikasi'
   | 'edit_hero'
-  | 'edit_pengurus';
+  | 'edit_pengurus'
+  | 'kelola_pkk';
 
 export interface AuthUser {
   id: string;
@@ -269,6 +290,10 @@ export type RtRealtimeEvent =
       type: 'officials:reordered';
       payload: { officials: RtOfficial[]; sortMode: OfficialsSortMode };
     }
+  | { type: 'pkk:created'; payload: { member: PkkMember; pkkMembers: PkkMember[] } }
+  | { type: 'pkk:updated'; payload: { member: PkkMember; pkkMembers: PkkMember[] } }
+  | { type: 'pkk:deleted'; payload: { memberId: string } }
+  | { type: 'pkk:reordered'; payload: { pkkMembers: PkkMember[] } }
   | {
       type: 'proposal:created';
       payload: { proposal: ProposalItem; notification: NotificationItem };

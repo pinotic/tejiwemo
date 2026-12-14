@@ -12,6 +12,7 @@ export const ALL_PENGURUS_PERMISSIONS: PengurusPermission[] = [
   'kelola_notifikasi',
   'edit_hero',
   'edit_pengurus',
+  'kelola_pkk',
 ];
 
 export const PENGURUS_PERMISSION_OPTIONS: Array<{
@@ -74,6 +75,11 @@ export const PENGURUS_PERMISSION_OPTIONS: Array<{
     label: 'Jajaran Pengurus',
     hint: 'Kelola profil & urutan pengurus/koordinator',
   },
+  {
+    id: 'kelola_pkk',
+    label: 'Pengurus PKK',
+    hint: 'Kelola susunan pengurus inti, Sie. (seksi) & anggota PKK',
+  },
 ];
 
 export const PENGURUS_ROLE_PRESETS: Array<{
@@ -94,7 +100,7 @@ export const PENGURUS_ROLE_PRESETS: Array<{
   {
     id: 'sekretaris',
     label: 'Sekretaris',
-    permissions: ['surat_undangan', 'kelola_notulen', 'tambah_agenda', 'buat_berita'],
+    permissions: ['surat_undangan', 'kelola_notulen', 'tambah_agenda', 'buat_berita', 'kelola_pkk'],
   },
   {
     id: 'satgas',
@@ -104,7 +110,7 @@ export const PENGURUS_ROLE_PRESETS: Array<{
   {
     id: 'humas',
     label: 'Humas & Publikasi',
-    permissions: ['buat_berita', 'tambah_agenda', 'edit_hero', 'edit_pengurus'],
+    permissions: ['buat_berita', 'tambah_agenda', 'edit_hero', 'edit_pengurus', 'kelola_pkk'],
   },
 ];
 

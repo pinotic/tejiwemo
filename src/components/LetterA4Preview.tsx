@@ -237,25 +237,41 @@ export function LetterA4Preview({
     const el = containerRef.current;
     const innerEl = innerRef.current;
     if (!el) return;
+    let rafId: number | null = null;
     const updateMetrics = () => {
       const w = el.clientWidth;
       if (w > 0) {
         const a4Px = 794;
-        setScaleRatio(Math.min(1, (w - 8) / a4Px));
+        const nextScale = Math.min(1, (w - 8) / a4Px);
+        setScaleRatio((prev) => (Math.abs(prev - nextScale) >= 0.002 ? nextScale : prev));
       }
       if (innerEl) {
-        setContentHeight(innerEl.scrollHeight);
+        const nextH = innerEl.scrollHeight;
+        setContentHeight((prev) => (prev !== nextH ? nextH : prev));
       }
+    };
+    const scheduleUpdate = () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        updateMetrics();
+      });
     };
     updateMetrics();
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(updateMetrics);
+      const ro = new ResizeObserver(scheduleUpdate);
       ro.observe(el);
       if (innerEl) ro.observe(innerEl);
-      return () => ro.disconnect();
+      return () => {
+        if (rafId !== null) window.cancelAnimationFrame(rafId);
+        ro.disconnect();
+      };
     }
-    window.addEventListener('resize', updateMetrics);
-    return () => window.removeEventListener('resize', updateMetrics);
+    window.addEventListener('resize', scheduleUpdate);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleUpdate);
+    };
   }, [forPrintRoot]);
 
   const pageContent = (

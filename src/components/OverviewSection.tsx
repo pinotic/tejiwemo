@@ -110,7 +110,9 @@ export function OverviewSection({
   const hotline = buildPhoneLinks(state.siteSettings.hotlineNumber);
 
   const pengurusSlides = useMemo(() => {
-    return state.officials.map((o) => ({
+    const intiOnly = state.officials.filter((o) => o.roleGroup === 'inti');
+    const source = intiOnly.length > 0 ? intiOnly : state.officials;
+    return source.map((o) => ({
       key: `off-${o.id}`,
       role: o.position,
       name: o.name,
@@ -449,10 +451,10 @@ export function OverviewSection({
               id="jajaran-pengurus-heading"
               className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900"
             >
-              Jajaran Pengurus {state.siteSettings.regionCode}
+              Pengurus Inti {state.siteSettings.regionCode}
             </h2>
             <p className="text-xs text-slate-500">
-              Geser atau gunakan tombol untuk melihat pengurus inti & koordinator divisi
+              Ringkasan pengurus inti · Daftar lengkap bidang, Dewan Musyawarah &amp; PKK ada di halaman Struktur
             </p>
           </div>
 
@@ -462,7 +464,7 @@ export function OverviewSection({
               onClick={() => onNavigate('struktur')}
               className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap mr-1"
             >
-              Bagan Struktur →
+              Semua Pengurus &amp; PKK →
             </button>
             <span className="hidden sm:inline text-xs font-mono text-slate-500 tabular-nums mr-1">
               {pengurusSlides.length > 0 ? activeSlide + 1 : 0}/{pengurusSlides.length}

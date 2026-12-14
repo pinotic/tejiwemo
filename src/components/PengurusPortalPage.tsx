@@ -309,6 +309,7 @@ export function PengurusPortalPage({
                   hero={state.hero}
                   officials={state.officials}
                   officialsSortMode={state.officialsSortMode || 'auto'}
+                  pkkMembers={state.pkkMembers || []}
                   divisions={state.divisions}
                   treasury={state.treasury}
                   divisionReports={state.divisionReports || []}

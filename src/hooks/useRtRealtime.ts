@@ -32,6 +32,7 @@ const EMPTY_STATE: RtSnapshotState = {
   },
   officials: [],
   officialsSortMode: 'auto',
+  pkkMembers: [],
   divisions: [],
   activities: [],
   treasury: [],
@@ -183,6 +184,7 @@ export function useRtRealtime() {
         setState({
           ...data,
           officialsSortMode: data.officialsSortMode || 'auto',
+          pkkMembers: Array.isArray(data.pkkMembers) ? data.pkkMembers : [],
           divisionReports: Array.isArray(data.divisionReports) ? data.divisionReports : [],
           notulen: Array.isArray(data.notulen) ? data.notulen : [],
           alerts: Array.isArray(data.alerts) ? data.alerts : [],
@@ -212,6 +214,9 @@ export function useRtRealtime() {
             siteSettings: event.payload.siteSettings || EMPTY_STATE.siteSettings,
             hero: event.payload.hero || EMPTY_STATE.hero,
             officialsSortMode: event.payload.officialsSortMode || 'auto',
+            pkkMembers: Array.isArray(event.payload.pkkMembers)
+              ? event.payload.pkkMembers
+              : [],
             divisionReports: Array.isArray(event.payload.divisionReports)
               ? event.payload.divisionReports
               : [],
@@ -262,6 +267,22 @@ export function useRtRealtime() {
             ...prev,
             officials: event.payload.officials,
             officialsSortMode: event.payload.sortMode,
+          }));
+          break;
+        case 'pkk:created':
+        case 'pkk:updated':
+        case 'pkk:reordered':
+          setState((prev) => ({
+            ...prev,
+            pkkMembers: event.payload.pkkMembers,
+          }));
+          break;
+        case 'pkk:deleted':
+          setState((prev) => ({
+            ...prev,
+            pkkMembers: (prev.pkkMembers || []).filter(
+              (m) => m.id !== event.payload.memberId
+            ),
           }));
           break;
         case 'proposal:created':
@@ -512,6 +533,9 @@ export function useRtRealtime() {
               siteSettings: nextRow.data.siteSettings || EMPTY_STATE.siteSettings,
               hero: nextRow.data.hero || EMPTY_STATE.hero,
               officialsSortMode: nextRow.data.officialsSortMode || 'auto',
+              pkkMembers: Array.isArray(nextRow.data.pkkMembers)
+                ? nextRow.data.pkkMembers
+                : [],
               divisionReports: Array.isArray(nextRow.data.divisionReports)
                 ? nextRow.data.divisionReports
                 : [],

@@ -50,6 +50,7 @@ import type {
   NewsItem,
   NotificationItem,
   OfficialsSortMode,
+  PkkMember,
   ProposalItem,
   ProposalStatus,
   ProposalUrgency,
@@ -60,6 +61,7 @@ import type {
 } from '../types';
 import { PengurusAlertPanel } from './PengurusAlertPanel';
 import { PengurusNotulenPanel } from './PengurusNotulenPanel';
+import { PengurusPkkPanel } from './PengurusPkkPanel';
 import { PengurusSuratOtomatisPanel } from './PengurusSuratOtomatisPanel';
 import { InstagramIcon, TikTokIcon, YouTubeIcon } from './SocialLinksBar';
 import { SuperadminSiteSettingsPanel } from './SuperadminSiteSettingsPanel';
@@ -77,6 +79,7 @@ export type DashboardTool =
   | 'kelola_notifikasi'
   | 'edit_hero'
   | 'edit_pengurus'
+  | 'kelola_pkk'
   | 'identitas_web'
   | 'akun_pengurus';
 
@@ -87,6 +90,7 @@ interface PengurusDashboardPanelProps {
   hero: HeroConfig;
   officials: RtOfficial[];
   officialsSortMode: OfficialsSortMode;
+  pkkMembers: PkkMember[];
   divisions: DivisionInfo[];
   treasury: TreasuryTransaction[];
   divisionReports: DivisionCashReport[];
@@ -151,6 +155,7 @@ export function PengurusDashboardPanel({
   hero,
   officials,
   officialsSortMode,
+  pkkMembers,
   divisions,
   treasury,
   divisionReports,
@@ -4065,6 +4070,13 @@ export function PengurusDashboardPanel({
           )}
         </div>
       )}
+      {/* Tool 13b: Kelola Pengurus PKK */}
+      {activeTool === 'kelola_pkk' && userHasPermission(authUser, 'kelola_pkk') && (
+        <PengurusPkkPanel
+          regionCode={siteSettings.regionCode}
+          pkkMembers={pkkMembers}
+        />
+      )}
     </section>
   );
 }
@@ -4140,6 +4152,12 @@ export const PENGURUS_TOOL_ITEMS: Array<{
     id: 'edit_pengurus',
     label: 'Jajaran Pengurus',
     description: 'Kelola profil pengurus & koordinator',
+    icon: Users,
+  },
+  {
+    id: 'kelola_pkk',
+    label: 'Pengurus PKK',
+    description: 'Kelola susunan pengurus inti, Sie. (seksi) & anggota PKK',
     icon: Users,
   },
   {

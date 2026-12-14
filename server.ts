@@ -31,6 +31,8 @@ import type {
   OfficialsSortMode,
   OverlayPlacement,
   PengurusPermission,
+  PkkGroup,
+  PkkMember,
   ProposalItem,
   ProposalStatus,
   ProposalUrgency,
@@ -1100,6 +1102,15 @@ function createSeedState(): RtSnapshotState {
         photoUrl: '/src/assets/images/pengurus_bendahara_rt_1794982800996.jpg',
       },
     ],
+    pkkMembers: [
+      {
+        id: 'pkk-ketua-1',
+        name: 'Nanik Wijaya',
+        position: 'Ketua PKK',
+        group: 'inti',
+        note: 'TP PKK RT.01 / RW.05 Dinoyo',
+      },
+    ],
     divisions: [
       {
         id: 'kebersihan',
@@ -1712,6 +1723,10 @@ function normalizeLoadedState(parsed: RtSnapshotState): {
       parsed.officials = sorted;
       mutated = true;
     }
+  }
+  if (!Array.isArray(parsed.pkkMembers)) {
+    parsed.pkkMembers = seedRef.pkkMembers || [];
+    mutated = true;
   }
   parsed.divisions = parsed.divisions.map((div) => {
     if (div.photoUrl) return div;
@@ -3558,6 +3573,223 @@ app.delete('/api/officials/:id', requirePengurusPermission('edit_pengurus'), (re
   });
 
   res.json({ ok: true, officialId: id });
+});
+
+const VALID_PKK_GROUPS = new Set<PkkGroup>([
+  'inti',
+  'sie',
+  'anggota',
+  'pokja1',
+  'pokja2',
+  'pokja3',
+  'pokja4',
+]);
+
+const LEGACY_POKJA_SIE_NAMES: Record<string, string> = {
+  pokja1: 'Sie. I',
+  pokja2: 'Sie. II',
+  pokja3: 'Sie. III',
+  pokja4: 'Sie. IV',
+};
+
+function normalizePkkGroupAndSie(
+  rawGroup: unknown,
+  rawSieName: unknown,
+  fallbackGroup: PkkGroup = 'anggota',
+  fallbackSieName?: string
+): { group: 'inti' | 'sie' | 'anggota'; sieName?: string } {
+  const inputGroup = VALID_PKK_GROUPS.has(rawGroup as PkkGroup)
+    ? (rawGroup as PkkGroup)
+    : fallbackGroup;
+
+  if (inputGroup in LEGACY_POKJA_SIE_NAMES) {
+    const cleaned =
+      typeof rawSieName === 'string' && rawSieName.trim()
+        ? rawSieName.trim().slice(0, 60)
+        : LEGACY_POKJA_SIE_NAMES[inputGroup];
+    return { group: 'sie', sieName: cleaned };
+  }
+
+  if (inputGroup === 'sie') {
+    const cleaned =
+      typeof rawSieName === 'string'
+        ? rawSieName.trim().slice(0, 60)
+        : (fallbackSieName || '').trim().slice(0, 60);
+    return { group: 'sie', sieName: cleaned || undefined };
+  }
+
+  return {
+    group: inputGroup === 'inti' ? 'inti' : 'anggota',
+    sieName: undefined,
+  };
+}
+
+app.put('/api/pkk/reorder', requirePengurusPermission('kelola_pkk'), (req, res) => {
+  const body = (req.body || {}) as Partial<{ orderedIds: string[] }>;
+  const current = Array.isArray(state.pkkMembers) ? state.pkkMembers : [];
+  let nextList = [...current];
+  if (Array.isArray(body.orderedIds) && body.orderedIds.length > 0) {
+    const byId = new Map(current.map((m) => [m.id, m]));
+    const reordered: PkkMember[] = [];
+    for (const id of body.orderedIds) {
+      const found = byId.get(id);
+      if (found) {
+        reordered.push(found);
+        byId.delete(id);
+      }
+    }
+    for (const leftover of byId.values()) {
+      reordered.push(leftover);
+    }
+    nextList = reordered;
+  }
+
+  state.pkkMembers = nextList;
+  saveState(state);
+
+  broadcastEvent({
+    type: 'pkk:reordered',
+    payload: { pkkMembers: nextList },
+  });
+
+  res.json({ pkkMembers: nextList });
+});
+
+app.post('/api/pkk', requirePengurusPermission('kelola_pkk'), (req, res) => {
+  const body = (req.body || {}) as Partial<PkkMember>;
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const position = typeof body.position === 'string' ? body.position.trim() : '';
+  const { group, sieName } = normalizePkkGroupAndSie(body.group, body.sieName, 'anggota');
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  const rawPhoto = typeof body.photoUrl === 'string' ? body.photoUrl.trim() : '';
+  const photoUrl = rawPhoto ? sanitizeImageInput(rawPhoto) : undefined;
+
+  if (!name || !position) {
+    res.status(400).json({ error: 'Nama lengkap dan jabatan pengurus PKK wajib diisi.' });
+    return;
+  }
+  if (group === 'sie' && !sieName) {
+    res.status(400).json({ error: 'Nama Sie. wajib diisi untuk kelompok Sie. PKK.' });
+    return;
+  }
+  if (rawPhoto && !photoUrl) {
+    res.status(400).json({ error: 'Format atau ukuran foto pengurus PKK tidak valid.' });
+    return;
+  }
+
+  const member: PkkMember = {
+    id: `pkk-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+    name: name.slice(0, 80),
+    position: position.slice(0, 60),
+    group,
+    sieName,
+    note: note ? note.slice(0, 100) : undefined,
+    photoUrl,
+  };
+
+  const current = Array.isArray(state.pkkMembers) ? state.pkkMembers : [];
+  state.pkkMembers = [...current, member];
+  saveState(state);
+
+  broadcastEvent({
+    type: 'pkk:created',
+    payload: { member, pkkMembers: state.pkkMembers },
+  });
+
+  res.status(201).json({ member, pkkMembers: state.pkkMembers });
+});
+
+app.patch('/api/pkk/:id', requirePengurusPermission('kelola_pkk'), (req, res) => {
+  const { id } = req.params;
+  const current = Array.isArray(state.pkkMembers) ? state.pkkMembers : [];
+  const idx = current.findIndex((m) => m.id === id);
+  if (idx === -1) {
+    res.status(404).json({ error: 'Data pengurus PKK tidak ditemukan.' });
+    return;
+  }
+
+  const existing = current[idx];
+  const body = (req.body || {}) as Partial<PkkMember>;
+  const name = typeof body.name === 'string' ? body.name.trim() : existing.name;
+  const position = typeof body.position === 'string' ? body.position.trim() : existing.position;
+  const { group, sieName } = normalizePkkGroupAndSie(
+    body.group,
+    body.sieName,
+    existing.group,
+    existing.sieName
+  );
+
+  if (!name || !position) {
+    res.status(400).json({ error: 'Nama lengkap dan jabatan pengurus PKK wajib diisi.' });
+    return;
+  }
+  if (group === 'sie' && !sieName) {
+    res.status(400).json({ error: 'Nama Sie. wajib diisi untuk kelompok Sie. PKK.' });
+    return;
+  }
+
+  const rawPhoto =
+    body.photoUrl !== undefined
+      ? typeof body.photoUrl === 'string'
+        ? body.photoUrl.trim()
+        : ''
+      : undefined;
+  const sanitizedPhoto =
+    rawPhoto !== undefined
+      ? rawPhoto
+        ? sanitizeImageInput(rawPhoto)
+        : undefined
+      : existing.photoUrl;
+  if (rawPhoto && !sanitizedPhoto) {
+    res.status(400).json({ error: 'Format atau ukuran foto pengurus PKK tidak valid.' });
+    return;
+  }
+
+  const nextNote =
+    body.note !== undefined
+      ? typeof body.note === 'string'
+        ? body.note.trim().slice(0, 100) || undefined
+        : undefined
+      : existing.note;
+
+  const updated: PkkMember = {
+    ...existing,
+    name: name.slice(0, 80),
+    position: position.slice(0, 60),
+    group,
+    sieName,
+    note: nextNote,
+    photoUrl: sanitizedPhoto,
+  };
+
+  state.pkkMembers = current.map((m) => (m.id === id ? updated : m));
+  saveState(state);
+
+  broadcastEvent({
+    type: 'pkk:updated',
+    payload: { member: updated, pkkMembers: state.pkkMembers },
+  });
+
+  res.json({ member: updated, pkkMembers: state.pkkMembers });
+});
+
+app.delete('/api/pkk/:id', requirePengurusPermission('kelola_pkk'), (req, res) => {
+  const { id } = req.params;
+  const current = Array.isArray(state.pkkMembers) ? state.pkkMembers : [];
+  if (!current.some((m) => m.id === id)) {
+    res.status(404).json({ error: 'Data pengurus PKK tidak ditemukan.' });
+    return;
+  }
+
+  state.pkkMembers = current.filter((m) => m.id !== id);
+  saveState(state);
+
+  broadcastEvent({
+    type: 'pkk:deleted',
+    payload: { memberId: id },
+  });
+
+  res.json({ ok: true, memberId: id });
 });
 
 app.post('/api/proposals', async (req, res) => {
