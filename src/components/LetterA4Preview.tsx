@@ -15,6 +15,7 @@ import {
   getLetterDocumentTitle,
   hasCommonApplicantBlock,
   parseInlineFormatting,
+  splitMixedKeyValueBlocks,
 } from '../lib/letterTemplates';
 
 interface LetterA4PreviewProps {
@@ -50,6 +51,51 @@ function FormattedText({ text }: { text: string }) {
         return <span key={idx}>{run.text}</span>;
       })}
     </>
+  );
+}
+
+function FormattedBlock({
+  text,
+  className = '',
+}: {
+  text: string;
+  className?: string;
+}) {
+  const segments = splitMixedKeyValueBlocks(text);
+  if (segments.length === 0) return null;
+
+  return (
+    <div className={className}>
+      {segments.map((seg, sIdx) => {
+        if (seg.type === 'kv') {
+          return (
+            <div key={sIdx} className="my-1.5 last:mb-0">
+              <table className="w-full border-collapse">
+                <tbody>
+                  {seg.rows.map((row, rIdx) => (
+                    <tr key={rIdx}>
+                      <td className="w-px whitespace-nowrap pr-2 align-top text-left">
+                        <FormattedText text={row.label} />
+                      </td>
+                      <td className="w-[4mm] align-top text-center select-none">:</td>
+                      <td className="align-top text-left">
+                        <FormattedText text={row.value} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
+
+        return (
+          <p key={sIdx} className="text-justify whitespace-pre-line mb-1.5 last:mb-0">
+            <FormattedText text={seg.text} />
+          </p>
+        );
+      })}
+    </div>
   );
 }
 
@@ -128,6 +174,8 @@ function DualSignatureBlock({
   const sName = data.sekretarisName.trim()
     ? `( ${data.sekretarisName.trim()} )`
     : '( ................................ )';
+  const rightTitle = (data.sekretarisTitle || 'Sekretaris').trim() || 'Sekretaris';
+  const showRightDigital = showDigital && rightTitle.toLowerCase() === 'sekretaris';
 
   return (
     <div className="print-avoid-break mt-6 text-[10.5pt] text-slate-950 relative">
@@ -172,7 +220,7 @@ function DualSignatureBlock({
 
         {/* Left: Ketua RT */}
         <div className="text-center flex flex-col items-center">
-          <div className="font-bold">Ketua RT</div>
+          <div className="font-bold leading-snug">Ketua RT</div>
           <div className="h-[20mm] w-full flex items-center justify-center relative">
             {showDigital && settings.ketuaSignatureUrl && (
               <img
@@ -186,14 +234,14 @@ function DualSignatureBlock({
           <div className="font-bold">{kName}</div>
         </div>
 
-        {/* Right: Sekretaris */}
+        {/* Right: Sekretaris atau Bidang terkait */}
         <div className="text-center flex flex-col items-center">
-          <div className="font-bold">Sekretaris</div>
+          <div className="font-bold leading-snug px-1">{rightTitle}</div>
           <div className="h-[20mm] w-full flex items-center justify-center relative">
-            {showDigital && settings.sekretarisSignatureUrl && (
+            {showRightDigital && settings.sekretarisSignatureUrl && (
               <img
                 src={settings.sekretarisSignatureUrl}
-                alt="Tanda Tangan Sekretaris"
+                alt={`Tanda Tangan ${rightTitle}`}
                 style={overlayStyle(settings.sekretarisPlacement)}
                 className="max-h-[18mm] max-w-[36mm] object-contain relative z-20"
               />
@@ -332,15 +380,11 @@ export function LetterA4Preview({
             <div className="italic mb-2.5">Assalamualaikum Wr. Wb.</div>
 
             {blocks.openingText.trim() && (
-              <p className="mb-2.5 text-justify">
-                <FormattedText text={blocks.openingText} />
-              </p>
+              <FormattedBlock text={blocks.openingText} className="mb-2.5" />
             )}
 
             {blocks.bodyParagraphs.map((p, idx) => (
-              <p key={idx} className="mb-2.5 text-justify whitespace-pre-line">
-                <FormattedText text={p} />
-              </p>
+              <FormattedBlock key={idx} text={p} className="mb-2.5" />
             ))}
 
             {data.code === 'UND' && (
@@ -374,9 +418,7 @@ export function LetterA4Preview({
             )}
 
             {blocks.closingText.trim() && (
-              <p className="mt-2.5 mb-2.5 text-justify">
-                <FormattedText text={blocks.closingText} />
-              </p>
+              <FormattedBlock text={blocks.closingText} className="mt-2.5 mb-2.5" />
             )}
 
             <div className="italic mb-3">Wassalamualaikum Wr. Wb.</div>
@@ -442,9 +484,7 @@ export function LetterA4Preview({
             <div className="grid grid-cols-[30mm_4mm_1fr] mb-4 items-start">
               <div className="font-bold">Memperhatikan</div>
               <div>:</div>
-              <div className="text-justify">
-                <FormattedText text={blocks.openingText} />
-              </div>
+              <FormattedBlock text={blocks.openingText} />
             </div>
 
             <div className="text-center font-bold tracking-wider mb-3">
@@ -481,9 +521,7 @@ export function LetterA4Preview({
               <div className="mt-1">Nomor : {resolvedNumber}</div>
             </div>
 
-            <p className="mb-3 text-justify">
-              <FormattedText text={blocks.openingText} />
-            </p>
+            <FormattedBlock text={blocks.openingText} className="mb-3" />
 
             {/* Shared Applicant Block */}
             {hasCommonApplicantBlock(data.code) && (
@@ -513,9 +551,7 @@ export function LetterA4Preview({
             {data.code === 'SK-AHLI' ? (
               <>
                 {blocks.bodyParagraphs[0] && (
-                  <p className="mb-2.5 text-justify">
-                    <FormattedText text={blocks.bodyParagraphs[0]} />
-                  </p>
+                  <FormattedBlock text={blocks.bodyParagraphs[0]} className="mb-2.5" />
                 )}
 
                 <table className="w-full border-collapse border border-slate-700 text-[9.5pt] mb-3">
@@ -562,17 +598,13 @@ export function LetterA4Preview({
                 </table>
 
                 {blocks.bodyParagraphs[1] && (
-                  <p className="mb-2.5 text-justify">
-                    <FormattedText text={blocks.bodyParagraphs[1]} />
-                  </p>
+                  <FormattedBlock text={blocks.bodyParagraphs[1]} className="mb-2.5" />
                 )}
               </>
             ) : (
               <>
                 {blocks.bodyParagraphs.map((p, idx) => (
-                  <p key={idx} className="mb-2.5 text-justify">
-                    <FormattedText text={p} />
-                  </p>
+                  <FormattedBlock key={idx} text={p} className="mb-2.5" />
                 ))}
 
                 {data.code === 'SK-KK' && (
@@ -617,9 +649,7 @@ export function LetterA4Preview({
             )}
 
             {blocks.closingText.trim() && (
-              <p className="mb-3 text-justify">
-                <FormattedText text={blocks.closingText} />
-              </p>
+              <FormattedBlock text={blocks.closingText} className="mb-3" />
             )}
 
             {/* Ruang tanda tangan tambahan khusus SK-AHLI */}

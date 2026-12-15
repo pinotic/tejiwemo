@@ -41,6 +41,7 @@ import {
 } from '../lib/letterTemplates';
 import type {
   AgendaItem,
+  DivisionInfo,
   LetterCode,
   LetterFormData,
   LetterRecord,
@@ -54,8 +55,17 @@ import { LetterSettingsPanel } from './LetterSettingsPanel';
 
 interface PengurusSuratOtomatisPanelProps {
   officials: RtOfficial[];
+  divisions?: DivisionInfo[];
   agenda: AgendaItem[];
 }
+
+const DEFAULT_BIDANG_SIGNERS = [
+  'Bid. Pembangunan & Kawasan Lingkungan',
+  'Bid. Ketertiban & Ketentraman Masyarakat',
+  'Bid. Sosial Kemasyarakatan & Keagamaan',
+  'Bid. Teknologi Informasi & Komunikasi',
+  'Bid. Kepemudaan & Seni Budaya',
+];
 
 type WorkspaceTab = 'buat' | 'arsip' | 'pengaturan';
 
@@ -75,6 +85,7 @@ function DigitBadge({ value }: { value: string }) {
 
 export function PengurusSuratOtomatisPanel({
   officials,
+  divisions = [],
   agenda,
 }: PengurusSuratOtomatisPanelProps) {
   const [tab, setTab] = useState<WorkspaceTab>('buat');
@@ -91,6 +102,7 @@ export function PengurusSuratOtomatisPanel({
   const [editingLetterId, setEditingLetterId] = useState<string | null>(null);
   const [lastSavedRecord, setLastSavedRecord] = useState<LetterRecord | null>(null);
   const [showTextEditor, setShowTextEditor] = useState(false);
+  const [customRightSignerMode, setCustomRightSignerMode] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
@@ -221,6 +233,7 @@ grant all privileges on table public.rt_letters_store to service_role;`;
         signatureMode: prev.signatureMode,
         ketuaName: prev.ketuaName || fresh.ketuaName,
         sekretarisName: prev.sekretarisName || fresh.sekretarisName,
+        sekretarisTitle: prev.sekretarisTitle || fresh.sekretarisTitle || 'Sekretaris',
         applicant: prev.applicant,
       };
     });
@@ -230,6 +243,7 @@ grant all privileges on table public.rt_letters_store to service_role;`;
     setEditingLetterId(null);
     setLastSavedRecord(null);
     setShowTextEditor(false);
+    setCustomRightSignerMode(false);
     setFeedback(null);
     setFormData(createDefaultLetterFormData(code, settings, officials));
   };
@@ -413,11 +427,71 @@ grant all privileges on table public.rt_letters_store to service_role;`;
     if (Array.isArray(data.letters)) setLetters(data.letters);
   };
 
+  const rightSignerOptions = useMemo(() => {
+    const map = new Map<string, string>(); // lower-key -> display title
+    const addOption = (rawTitle: string) => {
+      const cleaned = rawTitle.trim();
+      if (!cleaned) return;
+      if (/^ketua\s*rt$/i.test(cleaned) || /^ketua$/i.test(cleaned)) return;
+      const key = cleaned.toLowerCase();
+      if (!map.has(key)) map.set(key, cleaned);
+    };
+
+    addOption('Sekretaris');
+    addOption('Wakil Ketua RT');
+    addOption('Bendahara');
+
+    if (divisions.length > 0) {
+      divisions.forEach((d) => addOption(d.name));
+    } else {
+      DEFAULT_BIDANG_SIGNERS.forEach(addOption);
+    }
+
+    addOption('Ketua PKK');
+    officials.forEach((o) => addOption(o.position));
+
+    return Array.from(map.values());
+  }, [divisions, officials]);
+
+  const currentRightTitle = (formData.sekretarisTitle || 'Sekretaris').trim() || 'Sekretaris';
+  const isRightTitleInPresets = rightSignerOptions.some(
+    (opt) => opt.toLowerCase() === currentRightTitle.toLowerCase()
+  );
+
+  const resolveDefaultNameForRightTitle = (title: string): string | null => {
+    const lower = title.trim().toLowerCase();
+    if (lower === 'sekretaris') {
+      return (
+        settings.sekretarisName ||
+        officials.find((o) => /sekretaris/i.test(o.position))?.name ||
+        ''
+      );
+    }
+    const divMatch = divisions.find(
+      (d) =>
+        d.name.trim().toLowerCase() === lower ||
+        d.shortName.trim().toLowerCase() === lower
+    );
+    if (divMatch?.coordinator?.trim()) return divMatch.coordinator.trim();
+
+    const officialMatch = officials.find(
+      (o) => o.position.trim().toLowerCase() === lower
+    );
+    if (officialMatch?.name?.trim()) return officialMatch.name.trim();
+
+    return null;
+  };
+
   const handleLoadEditFromArchive = (record: LetterRecord) => {
     setEditingLetterId(record.id);
     setLastSavedRecord(record);
-    setFormData(JSON.parse(JSON.stringify(record.formData)) as LetterFormData);
-    setShowTextEditor(Boolean(record.formData.isCustomText));
+    const cloned = JSON.parse(JSON.stringify(record.formData)) as LetterFormData;
+    setFormData(cloned);
+    setShowTextEditor(Boolean(cloned.isCustomText));
+    const loadedTitle = (cloned.sekretarisTitle || 'Sekretaris').trim() || 'Sekretaris';
+    setCustomRightSignerMode(
+      !rightSignerOptions.some((opt) => opt.toLowerCase() === loadedTitle.toLowerCase())
+    );
     setTab('buat');
     setMobilePane('form');
     setFeedback({
@@ -432,6 +506,10 @@ grant all privileges on table public.rt_letters_store to service_role;`;
     const cloned = JSON.parse(JSON.stringify(record.formData)) as LetterFormData;
     setFormData(cloned);
     setShowTextEditor(Boolean(cloned.isCustomText));
+    const loadedTitle = (cloned.sekretarisTitle || 'Sekretaris').trim() || 'Sekretaris';
+    setCustomRightSignerMode(
+      !rightSignerOptions.some((opt) => opt.toLowerCase() === loadedTitle.toLowerCase())
+    );
     setTab('buat');
     setMobilePane('form');
     setFeedback({
@@ -2431,19 +2509,51 @@ grant all privileges on table public.rt_letters_store to service_role;`;
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                        Isi Pengumuman *
-                      </label>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                        <label className="block text-[11px] font-medium text-slate-700">
+                          Isi Pengumuman *
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((p) => {
+                              const sample = [
+                                'Bidang : BID. PEMBANGUNAN & KAWASAN LINGKUNGAN',
+                                'Nama Kegiatan : Kerja Bakti Warga',
+                                'Hari, Tanggal : Minggu, 20 Desember 2026',
+                                'Jam : 07.00 - Selesai',
+                              ].join('\n');
+                              const cur = p.pmbBody.trimEnd();
+                              return {
+                                ...p,
+                                pmbBody: cur ? `${cur}\n\n${sample}` : sample,
+                              };
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded hover:bg-emerald-100"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Sisipkan Rincian Rata (:)</span>
+                        </button>
+                      </div>
                       <textarea
-                        rows={4}
+                        rows={5}
                         required
                         value={formData.pmbBody}
                         onChange={(e) =>
                           setFormData((p) => ({ ...p, pmbBody: e.target.value }))
                         }
-                        placeholder="Tuliskan isi pemberitahuan secara lengkap..."
+                        placeholder={
+                          'Tuliskan isi pemberitahuan secara lengkap...\nAtau tulis daftar berbaris seperti:\nBidang : ...\nNama Kegiatan : ...\nHari, Tanggal : ...'
+                        }
                         className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
                       />
+                      <p className="mt-1 text-[10px] text-slate-500 leading-relaxed">
+                        Tips: Jika menuliskan 2 baris atau lebih berformat{' '}
+                        <span className="font-mono text-slate-700">Label : Isi</span>, posisi{' '}
+                        <span className="font-semibold">tanda titik dua (:)</span> otomatis diratakan
+                        lurus &amp; proporsional di pratinjau surat maupun PDF.
+                      </p>
                     </div>
 
                     <div>
@@ -3041,8 +3151,10 @@ grant all privileges on table public.rt_letters_store to service_role;`;
                   {showTextEditor && (
                     <div className="space-y-3 pt-1">
                       <p className="text-[11px] text-slate-500">
-                        Gunakan <code>**teks**</code> untuk huruf tebal dan{' '}
-                        <code>*teks*</code> untuk huruf miring.
+                        Gunakan <code>**teks**</code> untuk huruf tebal,{' '}
+                        <code>*teks*</code> untuk huruf miring, dan format berbaris{' '}
+                        <code>Label : Isi</code> (minimal 2 baris berurutan) agar tanda{' '}
+                        <code>:</code> otomatis rata lurus.
                       </p>
                       <div>
                         <label className="block text-[11px] font-medium text-slate-700 mb-1">
@@ -3103,35 +3215,122 @@ grant all privileges on table public.rt_letters_store to service_role;`;
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                      Nama Ketua RT (untuk surat ini)
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.ketuaName}
-                      onChange={(e) =>
-                        setFormData((p) => ({ ...p, ketuaName: e.target.value }))
-                      }
-                      placeholder="Bisa diubah per surat"
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
-                    />
+                  {/* Kiri: Ketua RT (tetap) */}
+                  <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-800">
+                        Penanda Tangan Kiri
+                      </span>
+                      <span className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-900 rounded">
+                        Ketua RT (Tetap)
+                      </span>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                        Nama Ketua RT (untuk surat ini)
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.ketuaName}
+                        onChange={(e) =>
+                          setFormData((p) => ({ ...p, ketuaName: e.target.value }))
+                        }
+                        placeholder="Bisa diubah per surat"
+                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                      Nama Sekretaris (untuk surat ini)
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.sekretarisName}
-                      onChange={(e) =>
-                        setFormData((p) => ({ ...p, sekretarisName: e.target.value }))
-                      }
-                      placeholder="Bisa diubah per surat"
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
-                    />
+
+                  {/* Kanan: Sekretaris atau Bidang lainnya */}
+                  <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-800 mb-1">
+                        Jabatan / Bidang Penanda Tangan Kanan
+                      </label>
+                      <select
+                        value={
+                          customRightSignerMode || !isRightTitleInPresets
+                            ? '__custom__'
+                            : rightSignerOptions.find(
+                                (o) => o.toLowerCase() === currentRightTitle.toLowerCase()
+                              ) || 'Sekretaris'
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '__custom__') {
+                            setCustomRightSignerMode(true);
+                            setFormData((p) => ({
+                              ...p,
+                              sekretarisTitle:
+                                p.sekretarisTitle && p.sekretarisTitle !== 'Sekretaris'
+                                  ? p.sekretarisTitle
+                                  : '',
+                            }));
+                            return;
+                          }
+                          setCustomRightSignerMode(false);
+                          const suggestedName = resolveDefaultNameForRightTitle(val);
+                          setFormData((p) => ({
+                            ...p,
+                            sekretarisTitle: val,
+                            sekretarisName:
+                              suggestedName !== null ? suggestedName : p.sekretarisName,
+                          }));
+                        }}
+                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                      >
+                        {rightSignerOptions.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                        <option value="__custom__">+ Tulis Jabatan / Bidang Sendiri...</option>
+                      </select>
+                    </div>
+
+                    {(customRightSignerMode || !isRightTitleInPresets) && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                          Tulis Nama Jabatan / Bidang *
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.sekretarisTitle ?? ''}
+                          onChange={(e) =>
+                            setFormData((p) => ({ ...p, sekretarisTitle: e.target.value }))
+                          }
+                          placeholder="Contoh: Bid. Pembangunan / Ketua Panitia"
+                          className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                        Nama {currentRightTitle} (untuk surat ini)
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.sekretarisName}
+                        onChange={(e) =>
+                          setFormData((p) => ({ ...p, sekretarisName: e.target.value }))
+                        }
+                        placeholder="Isi nama penanda tangan kanan"
+                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
                   </div>
                 </div>
+
+                {formData.signatureMode === 'digital' &&
+                  currentRightTitle.toLowerCase() !== 'sekretaris' && (
+                    <div className="px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900">
+                      Penanda tangan kanan dipilih sebagai{' '}
+                      <span className="font-semibold">{currentRightTitle}</span> (bukan
+                      Sekretaris), sehingga ruang TTD kanan otomatis dibiarkan kosong agar
+                      ditandatangani langsung oleh bidang terkait.
+                    </div>
+                  )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   <label

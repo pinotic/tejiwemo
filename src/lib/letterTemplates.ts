@@ -410,6 +410,7 @@ export function createDefaultLetterFormData(
     signatureMode: 'manual', // Pilihan (b) Kosongkan sebagai pilihan bawaan
     ketuaName: settings.ketuaName || ketuaFromOfficials,
     sekretarisName: settings.sekretarisName || sekretarisFromOfficials,
+    sekretarisTitle: 'Sekretaris',
 
     applicant: {
       fullName: '',
@@ -698,6 +699,98 @@ export function stripFormattingMarkers(input: string): string {
   return input.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*]+)\*/g, '$1');
 }
 
+export interface KeyValueRow {
+  label: string;
+  value: string;
+}
+
+export type MixedTextSegment =
+  | { type: 'paragraph'; text: string }
+  | { type: 'kv'; rows: KeyValueRow[] };
+
+function parseKeyValueLine(line: string): KeyValueRow | null {
+  const trimmed = line.trim();
+  if (!trimmed) return null;
+
+  // Find first colon that is not sandwiched between digits (e.g. "07:30")
+  let searchFrom = 0;
+  let colonIdx = -1;
+  while (searchFrom < trimmed.length) {
+    const idx = trimmed.indexOf(':', searchFrom);
+    if (idx <= 0) break;
+    const prevChar = trimmed[idx - 1];
+    const nextChar = trimmed[idx + 1] || '';
+    if (/\d/.test(prevChar) && /\d/.test(nextChar)) {
+      searchFrom = idx + 1;
+      continue;
+    }
+    colonIdx = idx;
+    break;
+  }
+  if (colonIdx <= 0) return null;
+
+  const rawLabel = trimmed.slice(0, colonIdx).trim();
+  const rawValue = trimmed.slice(colonIdx + 1).trim();
+  if (!rawLabel || !rawValue) return null;
+  if (rawValue.startsWith('//')) return null; // avoid URLs like https://
+
+  const cleanLabel = stripFormattingMarkers(rawLabel).trim();
+  const cleanValue = stripFormattingMarkers(rawValue).trim();
+  if (!cleanLabel || cleanLabel.length > 40) return null;
+  if (!cleanValue) return null;
+
+  return { label: rawLabel, value: rawValue };
+}
+
+/**
+ * Splits a multi-line text block into prose paragraphs and aligned `Label : Value` tables.
+ * Key-value table mode triggers when at least 2 consecutive lines match `Label : Value`
+ * so ordinary prose sentences with a colon remain unaffected.
+ */
+export function splitMixedKeyValueBlocks(text: string): MixedTextSegment[] {
+  const rawLines = (text || '').split(/\r?\n/);
+  const segments: MixedTextSegment[] = [];
+  let proseBuffer: string[] = [];
+  let kvBuffer: KeyValueRow[] = [];
+
+  const flushProse = () => {
+    if (proseBuffer.length === 0) return;
+    const joined = proseBuffer.join('\n').trim();
+    if (joined) {
+      segments.push({ type: 'paragraph', text: joined });
+    }
+    proseBuffer = [];
+  };
+
+  const flushKv = () => {
+    if (kvBuffer.length === 0) return;
+    if (kvBuffer.length >= 2) {
+      flushProse();
+      segments.push({ type: 'kv', rows: kvBuffer });
+    } else {
+      // Single isolated `Label : Value` line stays normal prose
+      for (const row of kvBuffer) {
+        proseBuffer.push(`${row.label} : ${row.value}`);
+      }
+    }
+    kvBuffer = [];
+  };
+
+  for (const line of rawLines) {
+    const parsed = parseKeyValueLine(line);
+    if (parsed) {
+      kvBuffer.push(parsed);
+    } else {
+      flushKv();
+      proseBuffer.push(line);
+    }
+  }
+  flushKv();
+  flushProse();
+
+  return segments;
+}
+
 const safeTrim = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 export function validateLetterForm(data: LetterFormData): string[] {
@@ -896,28 +989,35 @@ export function exportLettersToCsv(letters: LetterRecord[]): void {
     'NIK Utama',
     'No. KK',
     'Ketua RT',
-    'Sekretaris',
+    'Penanda Tangan 2',
     'Dibuat Oleh',
     'Dibuat Pada',
     'Alasan Batal',
   ];
 
-  const rows = letters.map((l) => [
-    String(l.seqNumber),
-    l.letterNumber,
-    l.status === 'cancelled' ? 'Dibatalkan' : 'Aktif',
-    l.formData.letterDate,
-    l.code,
-    getLetterTypeLabel(l.code),
-    l.applicantSummary,
-    l.primaryNik || '',
-    hasCommonApplicantBlock(l.code) ? l.formData.applicant.noKk : '',
-    l.formData.ketuaName,
-    l.formData.sekretarisName,
-    l.createdBy,
-    l.createdAt,
-    l.cancelledReason || '',
-  ]);
+  const rows = letters.map((l) => {
+    const signer2Title = (l.formData.sekretarisTitle || 'Sekretaris').trim();
+    const signer2Display =
+      signer2Title && signer2Title.toLowerCase() !== 'sekretaris'
+        ? `${l.formData.sekretarisName} (${signer2Title})`
+        : l.formData.sekretarisName;
+    return [
+      String(l.seqNumber),
+      l.letterNumber,
+      l.status === 'cancelled' ? 'Dibatalkan' : 'Aktif',
+      l.formData.letterDate,
+      l.code,
+      getLetterTypeLabel(l.code),
+      l.applicantSummary,
+      l.primaryNik || '',
+      hasCommonApplicantBlock(l.code) ? l.formData.applicant.noKk : '',
+      l.formData.ketuaName,
+      signer2Display,
+      l.createdBy,
+      l.createdAt,
+      l.cancelledReason || '',
+    ];
+  });
 
   const csvLines = [headers, ...rows].map((row) => row.map(escapeCsvCell).join(';'));
   const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], {

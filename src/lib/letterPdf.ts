@@ -14,6 +14,7 @@ import {
   getLetterDocumentTitle,
   hasCommonApplicantBlock,
   parseInlineFormatting,
+  splitMixedKeyValueBlocks,
   stripFormattingMarkers,
 } from './letterTemplates';
 
@@ -67,18 +68,31 @@ async function loadImageSafe(src: string): Promise<LoadedImage | null> {
   });
 }
 
-function drawFormattedParagraph(
+type WordToken = { text: string; bold: boolean; italic: boolean };
+
+function setPdfFontFor(doc: jsPDF, t: { bold: boolean; italic: boolean }) {
+  const style =
+    t.bold && t.italic ? 'bolditalic' : t.bold ? 'bold' : t.italic ? 'italic' : 'normal';
+  doc.setFont('helvetica', style);
+}
+
+function measureFormattedWidth(doc: jsPDF, text: string): number {
+  const runs = parseInlineFormatting(text);
+  let total = 0;
+  for (const run of runs) {
+    setPdfFontFor(doc, run);
+    total += doc.getTextWidth(run.text);
+  }
+  doc.setFont('helvetica', 'normal');
+  return total;
+}
+
+function wrapSingleLineFormatted(
   doc: jsPDF,
   text: string,
-  x: number,
-  y: number,
-  maxWidth: number,
-  lineHeight = 5.2,
-  ensureSpace?: (needed: number) => void
-): number {
+  maxWidth: number
+): WordToken[][] {
   const runs = parseInlineFormatting(text);
-  // Word-wrap runs preserving bold/italic segments
-  type WordToken = { text: string; bold: boolean; italic: boolean };
   const tokens: WordToken[] = [];
 
   for (const run of runs) {
@@ -93,13 +107,8 @@ function drawFormattedParagraph(
   let currentLine: WordToken[] = [];
   let currentWidth = 0;
 
-  const setFontFor = (t: { bold: boolean; italic: boolean }) => {
-    const style = t.bold && t.italic ? 'bolditalic' : t.bold ? 'bold' : t.italic ? 'italic' : 'normal';
-    doc.setFont('helvetica', style);
-  };
-
   for (const token of tokens) {
-    setFontFor(token);
+    setPdfFontFor(doc, token);
     const tokenWidth = doc.getTextWidth(token.text);
     const isSpace = /^\s+$/.test(token.text);
 
@@ -118,19 +127,117 @@ function drawFormattedParagraph(
     lines.push(currentLine);
   }
 
-  if (ensureSpace) {
-    ensureSpace(lines.length * lineHeight + 2);
-  }
+  doc.setFont('helvetica', 'normal');
+  return lines;
+}
 
+function drawWrappedTokens(
+  doc: jsPDF,
+  lines: WordToken[][],
+  x: number,
+  y: number,
+  lineHeight: number
+): number {
   let cursorY = y;
   for (const line of lines) {
     let cursorX = x;
     for (const token of line) {
-      setFontFor(token);
+      setPdfFontFor(doc, token);
       doc.text(token.text, cursorX, cursorY);
       cursorX += doc.getTextWidth(token.text);
     }
     cursorY += lineHeight;
+  }
+  doc.setFont('helvetica', 'normal');
+  return cursorY;
+}
+
+function drawFormattedParagraph(
+  doc: jsPDF,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight = 5.2,
+  ensureSpace?: (needed: number, currentY?: number) => number | void
+): number {
+  const rawLines = (text || '').split(/\r?\n/);
+  let cursorY = y;
+
+  for (const rawLine of rawLines) {
+    if (!rawLine.trim()) {
+      cursorY += lineHeight * 0.6;
+      continue;
+    }
+    const wrappedLines = wrapSingleLineFormatted(doc, rawLine, maxWidth);
+    const needed = Math.max(1, wrappedLines.length) * lineHeight + 1.5;
+    if (ensureSpace) {
+      const nextY = ensureSpace(needed, cursorY);
+      if (typeof nextY === 'number') cursorY = nextY;
+    }
+    cursorY = drawWrappedTokens(doc, wrappedLines, x, cursorY, lineHeight);
+  }
+
+  doc.setFont('helvetica', 'normal');
+  return cursorY;
+}
+
+function drawFormattedBlock(
+  doc: jsPDF,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight = 5.2,
+  ensureSpace?: (needed: number, currentY?: number) => number | void
+): number {
+  const segments = splitMixedKeyValueBlocks(text);
+  if (segments.length === 0) return y;
+
+  let cursorY = y;
+  for (let sIdx = 0; sIdx < segments.length; sIdx += 1) {
+    const seg = segments[sIdx];
+    if (seg.type === 'paragraph') {
+      cursorY = drawFormattedParagraph(
+        doc,
+        seg.text,
+        x,
+        cursorY,
+        maxWidth,
+        lineHeight,
+        ensureSpace
+      );
+      if (sIdx < segments.length - 1) cursorY += 1.5;
+      continue;
+    }
+
+    // Aligned Key : Value block whose label column fits the longest label proportionally
+    const measuredWidths = seg.rows.map((r) => measureFormattedWidth(doc, r.label));
+    const maxLabelW = Math.max(0, ...measuredWidths);
+    const labelColW = Math.min(maxWidth * 0.42, Math.max(14, maxLabelW));
+    const colonX = x + labelColW + 2.5;
+    const valX = colonX + 3.5;
+    const valMaxW = Math.max(40, maxWidth - (valX - x));
+
+    cursorY += 1;
+    for (const row of seg.rows) {
+      const labelLines = wrapSingleLineFormatted(doc, row.label, labelColW + 0.5);
+      const valLines = wrapSingleLineFormatted(doc, row.value, valMaxW);
+      const rowLineCount = Math.max(1, labelLines.length, valLines.length);
+      const rowHeight = rowLineCount * lineHeight;
+
+      if (ensureSpace) {
+        const nextY = ensureSpace(rowHeight + 1.5, cursorY);
+        if (typeof nextY === 'number') cursorY = nextY;
+      }
+
+      drawWrappedTokens(doc, labelLines, x, cursorY, lineHeight);
+      doc.setFont('helvetica', 'normal');
+      doc.text(':', colonX, cursorY);
+      drawWrappedTokens(doc, valLines, valX, cursorY, lineHeight);
+      cursorY += rowHeight;
+    }
+    if (sIdx < segments.length - 1) cursorY += 2;
   }
 
   doc.setFont('helvetica', 'normal');
@@ -286,11 +393,17 @@ async function drawDualSignatureBlock(
     y += 6;
   }
 
+  const rightTitle = (data.sekretarisTitle || 'Sekretaris').trim() || 'Sekretaris';
+  const showRightDigital =
+    data.signatureMode === 'digital' && rightTitle.toLowerCase() === 'sekretaris';
+
   doc.setFont('helvetica', 'bold');
   doc.text('Ketua RT', leftCenterX, y, { align: 'center' });
-  doc.text('Sekretaris', rightCenterX, y, { align: 'center' });
+  const rightTitleLines = doc.splitTextToSize(rightTitle, 68) as string[];
+  doc.text(rightTitleLines, rightCenterX, y, { align: 'center' });
 
-  const sigAreaTop = y + 2;
+  const titleHeightExtra = Math.max(0, rightTitleLines.length - 1) * 4.5;
+  const sigAreaTop = y + 2 + titleHeightExtra;
   if (data.signatureMode === 'digital') {
     await Promise.all([
       drawImageOverlay(
@@ -302,15 +415,17 @@ async function drawDualSignatureBlock(
         18,
         settings.ketuaPlacement
       ),
-      drawImageOverlay(
-        doc,
-        settings.sekretarisSignatureUrl,
-        rightCenterX,
-        sigAreaTop,
-        34,
-        18,
-        settings.sekretarisPlacement
-      ),
+      showRightDigital
+        ? drawImageOverlay(
+            doc,
+            settings.sekretarisSignatureUrl,
+            rightCenterX,
+            sigAreaTop,
+            34,
+            18,
+            settings.sekretarisPlacement
+          )
+        : Promise.resolve(),
       drawImageOverlay(
         doc,
         settings.stampImageUrl,
@@ -423,11 +538,14 @@ export async function generateOfficialLetterPdf(
 
   let y = await drawKopSurat(doc, kopSnapshot, marginX, pageWidth);
 
-  const ensureSpace = (neededMm: number) => {
-    if (y + neededMm > pageHeight - 20) {
+  const ensureSpace = (neededMm: number, currentY?: number): number => {
+    const baseY = typeof currentY === 'number' ? currentY : y;
+    if (baseY + neededMm > pageHeight - 20) {
       doc.addPage();
       y = 20;
+      return 20;
     }
+    return baseY;
   };
 
   doc.setFontSize(11);
@@ -475,11 +593,11 @@ export async function generateOfficialLetterPdf(
     y += 6.5;
     doc.setFont('helvetica', 'normal');
 
-    y = drawFormattedParagraph(doc, blocks.openingText, marginX, y, contentWidth, 5.2, ensureSpace);
+    y = drawFormattedBlock(doc, blocks.openingText, marginX, y, contentWidth, 5.2, ensureSpace);
     y += 2;
 
     for (const p of blocks.bodyParagraphs) {
-      y = drawFormattedParagraph(doc, p, marginX, y, contentWidth, 5.2, ensureSpace);
+      y = drawFormattedBlock(doc, p, marginX, y, contentWidth, 5.2, ensureSpace);
       y += 2;
     }
 
@@ -502,7 +620,7 @@ export async function generateOfficialLetterPdf(
       y += 3.5;
     }
 
-    y = drawFormattedParagraph(doc, blocks.closingText, marginX, y, contentWidth, 5.2, ensureSpace);
+    y = drawFormattedBlock(doc, blocks.closingText, marginX, y, contentWidth, 5.2, ensureSpace);
     y += 2;
 
     doc.setFont('helvetica', 'italic');
@@ -590,7 +708,7 @@ export async function generateOfficialLetterPdf(
     doc.text('Memperhatikan', marginX, y);
     doc.text(':', marginX + labelW, y);
     doc.setFont('helvetica', 'normal');
-    y = drawFormattedParagraph(doc, blocks.openingText, bodyX, y, bodyW, 5, ensureSpace);
+    y = drawFormattedBlock(doc, blocks.openingText, bodyX, y, bodyW, 5, ensureSpace);
     y += 4;
 
     // MEMUTUSKAN
@@ -674,7 +792,7 @@ export async function generateOfficialLetterPdf(
     y += 8;
 
     // Opening
-    y = drawFormattedParagraph(doc, blocks.openingText, marginX, y, contentWidth, 5.2, ensureSpace);
+    y = drawFormattedBlock(doc, blocks.openingText, marginX, y, contentWidth, 5.2, ensureSpace);
     y += 2;
 
     // Applicant block if applicable
@@ -707,7 +825,7 @@ export async function generateOfficialLetterPdf(
 
     if (data.code === 'SK-AHLI') {
       if (blocks.bodyParagraphs[0]) {
-        y = drawFormattedParagraph(
+        y = drawFormattedBlock(
           doc,
           blocks.bodyParagraphs[0],
           marginX,
@@ -735,7 +853,7 @@ export async function generateOfficialLetterPdf(
         ensureSpace
       );
       if (blocks.bodyParagraphs[1]) {
-        y = drawFormattedParagraph(
+        y = drawFormattedBlock(
           doc,
           blocks.bodyParagraphs[1],
           marginX,
@@ -748,7 +866,7 @@ export async function generateOfficialLetterPdf(
       }
     } else {
       for (const p of blocks.bodyParagraphs) {
-        y = drawFormattedParagraph(doc, p, marginX, y, contentWidth, 5.2, ensureSpace);
+        y = drawFormattedBlock(doc, p, marginX, y, contentWidth, 5.2, ensureSpace);
         y += 2;
       }
       if (data.code === 'SK-KK') {
@@ -771,7 +889,7 @@ export async function generateOfficialLetterPdf(
     }
 
     if (blocks.closingText.trim()) {
-      y = drawFormattedParagraph(doc, blocks.closingText, marginX, y, contentWidth, 5.2, ensureSpace);
+      y = drawFormattedBlock(doc, blocks.closingText, marginX, y, contentWidth, 5.2, ensureSpace);
       y += 4;
     }
 

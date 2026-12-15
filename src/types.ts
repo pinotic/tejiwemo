@@ -472,6 +472,7 @@ export interface LetterFormData {
   signatureMode: SignatureMode;
   ketuaName: string;
   sekretarisName: string;
+  sekretarisTitle?: string;
 
   // Common applicant block (SK-KTP, SK-KK, SK-DOM, SK-USAHA, SK-TM, SK-SKCK)
   applicant: ApplicantData;

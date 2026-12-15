@@ -4139,6 +4139,7 @@ export function PengurusDashboardPanel({
       {activeTool === 'surat_undangan' && userHasPermission(authUser, 'surat_undangan') && (
         <PengurusSuratOtomatisPanel
           officials={officials}
+          divisions={divisions}
           agenda={agenda}
         />
       )}
