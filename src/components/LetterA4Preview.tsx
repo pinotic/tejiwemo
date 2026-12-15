@@ -100,18 +100,24 @@ function FormattedBlock({
 }
 
 function KopSuratHeader({ kop }: { kop: LetterKopSettings }) {
+  const hasLeft = Boolean(kop.logoLeftUrl?.trim());
+  const hasRight = Boolean(kop.logoRightUrl?.trim());
+  const hasAnyLogo = hasLeft || hasRight;
+
   return (
     <div className="mb-4">
       <div className="flex items-center gap-3 pb-2 border-b-[3px] border-double border-slate-900">
-        <div className="w-[18mm] h-[18mm] flex items-center justify-center shrink-0">
-          {kop.logoLeftUrl && (
-            <img
-              src={kop.logoLeftUrl}
-              alt="Logo Kota Malang"
-              className="max-w-full max-h-full object-contain"
-            />
-          )}
-        </div>
+        {hasAnyLogo && (
+          <div className="w-[18mm] h-[18mm] flex items-center justify-center shrink-0">
+            {hasLeft && (
+              <img
+                src={kop.logoLeftUrl}
+                alt="Logo Kiri"
+                className="max-w-full max-h-full object-contain"
+              />
+            )}
+          </div>
+        )}
 
         <div className="flex-1 text-center leading-snug text-slate-950">
           {kop.line1.trim() && (
@@ -127,15 +133,17 @@ function KopSuratHeader({ kop }: { kop: LetterKopSettings }) {
           )}
         </div>
 
-        <div className="w-[18mm] h-[18mm] flex items-center justify-center shrink-0">
-          {kop.logoRightUrl && (
-            <img
-              src={kop.logoRightUrl}
-              alt="Logo RT 01 RW 05"
-              className="max-w-full max-h-full object-contain"
-            />
-          )}
-        </div>
+        {hasAnyLogo && (
+          <div className="w-[18mm] h-[18mm] flex items-center justify-center shrink-0">
+            {hasRight && (
+              <img
+                src={kop.logoRightUrl}
+                alt="Logo Kanan"
+                className="max-w-full max-h-full object-contain"
+              />
+            )}
+          </div>
+        )}
       </div>
 
       {kop.motto.trim() && (

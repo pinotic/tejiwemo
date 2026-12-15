@@ -5,7 +5,7 @@ import {
   Save,
   Upload,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   LetterRecord,
   LetterSettings,
@@ -156,6 +156,9 @@ export function LetterSettingsPanel({
   onRestoreBackup,
 }: LetterSettingsPanelProps) {
   const [draft, setDraft] = useState<LetterSettings>(settings);
+  useEffect(() => {
+    setDraft(settings);
+  }, [settings]);
   const [selectedYear, setSelectedYear] = useState<string>(
     String(new Date().getFullYear())
   );
@@ -355,9 +358,14 @@ export function LetterSettingsPanel({
 
       {/* 2. Kop Surat & Logo Kiri/Kanan */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
-        <h4 className="text-xs font-semibold text-slate-900">
-          2. Kop Surat &amp; Motto
-        </h4>
+        <div>
+          <h4 className="text-xs font-semibold text-slate-900">
+            2. Kop Surat &amp; Motto
+          </h4>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Logo kiri dan kanan bersifat opsional. Klik <strong>Kosongkan</strong> jika ingin kop surat tanpa gambar logo.
+          </p>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-3">
@@ -374,7 +382,7 @@ export function LetterSettingsPanel({
             </div>
             <div className="space-y-1.5 min-w-0">
               <div className="text-xs font-medium text-slate-800">
-                Logo Kiri (Kota Malang)
+                Logo Kiri (Opsional)
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <label className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer">
@@ -399,6 +407,20 @@ export function LetterSettingsPanel({
                 >
                   Bawaan
                 </button>
+                {draft.kop.logoLeftUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((p) => ({
+                        ...p,
+                        kop: { ...p.kop, logoLeftUrl: '' },
+                      }))
+                    }
+                    className="px-2 py-1 text-[11px] text-red-700 hover:bg-red-50 border border-red-200 rounded"
+                  >
+                    Kosongkan
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -417,7 +439,7 @@ export function LetterSettingsPanel({
             </div>
             <div className="space-y-1.5 min-w-0">
               <div className="text-xs font-medium text-slate-800">
-                Logo Kanan (RT.01 RW.05)
+                Logo Kanan (Opsional)
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <label className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer">
@@ -442,6 +464,20 @@ export function LetterSettingsPanel({
                 >
                   Bawaan
                 </button>
+                {draft.kop.logoRightUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((p) => ({
+                        ...p,
+                        kop: { ...p.kop, logoRightUrl: '' },
+                      }))
+                    }
+                    className="px-2 py-1 text-[11px] text-red-700 hover:bg-red-50 border border-red-200 rounded"
+                  >
+                    Kosongkan
+                  </button>
+                )}
               </div>
             </div>
           </div>

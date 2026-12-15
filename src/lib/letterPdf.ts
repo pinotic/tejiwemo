@@ -305,7 +305,8 @@ async function drawKopSurat(
     textY += 4.5;
   }
 
-  y = Math.max(y + logoSize + 2, textY + 1);
+  const hasAnyLogo = Boolean(leftLogo || rightLogo);
+  y = hasAnyLogo ? Math.max(y + logoSize + 2, textY + 1) : textY + 1;
 
   // Double horizontal border
   doc.setDrawColor(15, 23, 42);

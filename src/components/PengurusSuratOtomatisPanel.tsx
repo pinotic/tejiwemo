@@ -119,6 +119,8 @@ export function PengurusSuratOtomatisPanel({
   const [cancellingTarget, setCancellingTarget] = useState<LetterRecord | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancellingBusy, setCancellingBusy] = useState(false);
+  const [deletingTarget, setDeletingTarget] = useState<LetterRecord | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   // Print target (draft or specific archived record)
   const [printTarget, setPrintTarget] = useState<{
@@ -203,9 +205,21 @@ grant all privileges on table public.rt_letters_store to service_role;`;
     [editingLetterId, letters]
   );
 
+  const activeLetterNumberOverride = useMemo(() => {
+    if (editingRecord) {
+      return formatLetterNumber(
+        editingRecord.seqNumber,
+        formData.code,
+        formData.letterDate,
+        editingRecord.regionTagSnapshot || settings.regionTag
+      );
+    }
+    return lastSavedRecord?.letterNumber;
+  }, [editingRecord, formData.code, formData.letterDate, settings.regionTag, lastSavedRecord]);
+
   // Predicted next number ONLY for informational display; not committed until Simpan!
   const predictedNextNumberText = useMemo(() => {
-    if (editingRecord) return editingRecord.letterNumber;
+    if (editingRecord && activeLetterNumberOverride) return activeLetterNumberOverride;
     if (lastSavedRecord && !editingLetterId) {
       return lastSavedRecord.letterNumber;
     }
@@ -217,25 +231,84 @@ grant all privileges on table public.rt_letters_store to service_role;`;
     const startSeq = settings.startNumberByYear[yearStr] ?? 1;
     const est = Math.max(maxSeq + 1, startSeq);
     return `${formatLetterNumber(null, formData.code, formData.letterDate, settings.regionTag)} (perkiraan urut: ${est})`;
-  }, [editingRecord, lastSavedRecord, editingLetterId, formData.code, formData.letterDate, letters, settings]);
+  }, [
+    editingRecord,
+    activeLetterNumberOverride,
+    lastSavedRecord,
+    editingLetterId,
+    formData.code,
+    formData.letterDate,
+    letters,
+    settings,
+  ]);
 
   const handleSelectLetterType = (nextCode: LetterCode) => {
-    if (editingLetterId) return;
-    setLastSavedRecord(null);
+    if (nextCode === formData.code) return;
+    if (!editingLetterId) {
+      setLastSavedRecord(null);
+    }
     setFeedback(null);
     setShowTextEditor(false);
     setFormData((prev) => {
-      const fresh = createDefaultLetterFormData(nextCode, settings, officials);
-      // Preserve common applicant fields & signer choices so switching SK types feels effortless
-      return {
-        ...fresh,
-        letterDate: prev.letterDate,
-        signatureMode: prev.signatureMode,
-        ketuaName: prev.ketuaName || fresh.ketuaName,
-        sekretarisName: prev.sekretarisName || fresh.sekretarisName,
-        sekretarisTitle: prev.sekretarisTitle || fresh.sekretarisTitle || 'Sekretaris',
-        applicant: prev.applicant,
-      };
+      if (prev.code === nextCode) return prev;
+      const base: LetterFormData = editingLetterId
+        ? {
+            ...prev,
+            code: nextCode,
+            isCustomText: false,
+            customTextBlocks: undefined,
+          }
+        : {
+            ...createDefaultLetterFormData(nextCode, settings, officials),
+            letterDate: prev.letterDate,
+            signatureMode: prev.signatureMode,
+            ketuaName: prev.ketuaName || settings.ketuaName,
+            sekretarisName: prev.sekretarisName || settings.sekretarisName,
+            sekretarisTitle: prev.sekretarisTitle || 'Sekretaris',
+            applicant: prev.applicant,
+            purpose: prev.purpose,
+          };
+
+      // Bawa isian umum saat berganti kategori PMB <-> UND agar tidak perlu mengetik ulang
+      if (prev.code === 'PMB' && nextCode === 'UND') {
+        const undDefaults = createDefaultLetterFormData('UND', settings, officials);
+        const subject = prev.pmbSubject.trim();
+        const recipient = prev.pmbRecipient.trim();
+        return {
+          ...base,
+          undSubject:
+            subject && (!base.undSubject.trim() || base.undSubject === undDefaults.undSubject)
+              ? subject
+              : base.undSubject,
+          undEvent:
+            subject && (!base.undEvent.trim() || base.undEvent === undDefaults.undEvent)
+              ? subject
+              : base.undEvent,
+          undRecipient: recipient || base.undRecipient,
+          undDayDate: base.undDayDate || formatIndonesianDayDate(prev.letterDate),
+        };
+      }
+
+      if (prev.code === 'UND' && nextCode === 'PMB') {
+        const subject = prev.undSubject.trim();
+        const recipient = prev.undRecipient.trim();
+        const autoBody = [
+          prev.undEvent ? `Acara : ${prev.undEvent}` : '',
+          prev.undDayDate ? `Hari, Tanggal : ${prev.undDayDate}` : '',
+          prev.undTime ? `Jam : ${prev.undTime} WIB` : '',
+          prev.undPlace ? `Tempat : ${prev.undPlace}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+        return {
+          ...base,
+          pmbSubject: base.pmbSubject.trim() ? base.pmbSubject : subject,
+          pmbRecipient: recipient || base.pmbRecipient,
+          pmbBody: base.pmbBody.trim() ? base.pmbBody : autoBody,
+        };
+      }
+
+      return base;
     });
   };
 
@@ -341,7 +414,7 @@ grant all privileges on table public.rt_letters_store to service_role;`;
         setLastSavedRecord(saved);
         setFeedback({
           kind: 'ok',
-          text: `Perubahan surat nomor "${saved.letterNumber}" berhasil disimpan (nomor tetap).`,
+          text: `Perubahan surat berhasil disimpan dengan nomor "${saved.letterNumber}".`,
         });
       } else {
         setLetters((prev) => [saved, ...prev]);
@@ -367,7 +440,7 @@ grant all privileges on table public.rt_letters_store to service_role;`;
     setFeedback(null);
     try {
       const targetSeq = editingRecord?.seqNumber ?? lastSavedRecord?.seqNumber ?? null;
-      const targetNum = editingRecord?.letterNumber ?? lastSavedRecord?.letterNumber;
+      const targetNum = activeLetterNumberOverride;
       const fileName = await generateOfficialLetterPdf({
         data: formData,
         settings,
@@ -496,7 +569,7 @@ grant all privileges on table public.rt_letters_store to service_role;`;
     setMobilePane('form');
     setFeedback({
       kind: 'ok',
-      text: `Mengedit arsip surat nomor ${record.letterNumber}. Nomor surat tetap tidak akan berubah.`,
+      text: `Mengedit arsip surat nomor ${record.letterNumber}. Kategori dan isi surat dapat disesuaikan.`,
     });
   };
 
@@ -551,6 +624,48 @@ grant all privileges on table public.rt_letters_store to service_role;`;
       });
     } finally {
       setCancellingBusy(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingTarget) return;
+    setDeletingBusy(true);
+    try {
+      const res = await authFetch(`/api/letters/${deletingTarget.id}`, {
+        method: 'DELETE',
+      });
+      const data = (await res.json()) as {
+        deletedId?: string;
+        letterNumber?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal menghapus surat dari arsip.');
+      }
+      const deletedId = deletingTarget.id;
+      const deletedNumber = data.letterNumber || deletingTarget.letterNumber;
+      setLetters((prev) => prev.filter((l) => l.id !== deletedId));
+      if (editingLetterId === deletedId) {
+        setEditingLetterId(null);
+        setLastSavedRecord(null);
+      } else if (lastSavedRecord?.id === deletedId) {
+        setLastSavedRecord(null);
+      }
+      if (viewingRecord?.id === deletedId) {
+        setViewingRecord(null);
+      }
+      setDeletingTarget(null);
+      setFeedback({
+        kind: 'ok',
+        text: `Surat nomor "${deletedNumber}" berhasil dihapus permanen dari arsip.`,
+      });
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal menghapus surat dari arsip.',
+      });
+    } finally {
+      setDeletingBusy(false);
     }
   };
 
@@ -765,11 +880,18 @@ grant all privileges on table public.rt_letters_store to service_role;`;
               <div>
                 <span className="font-semibold text-emerald-900">
                   {editingRecord
-                    ? `Mode Edit Arsip · Nomor Tetap: ${editingRecord.letterNumber}`
+                    ? `Mode Edit Arsip · Nomor: ${activeLetterNumberOverride || editingRecord.letterNumber}${
+                        activeLetterNumberOverride &&
+                        activeLetterNumberOverride !== editingRecord.letterNumber
+                          ? ` (sebelumnya: ${editingRecord.letterNumber})`
+                          : ''
+                      }`
                     : `Tersimpan · Nomor Resmi: ${lastSavedRecord?.letterNumber}`}
                 </span>
                 <p className="text-[11px] text-emerald-800 mt-0.5">
-                  Anda dapat mencetak, mengunduh PDF, atau membuat surat baru.
+                  {editingRecord
+                    ? 'Anda dapat mengganti kategori/kode surat, tanggal, atau isinya dengan nomor urut tetap.'
+                    : 'Anda dapat mencetak, mengunduh PDF, atau membuat surat baru.'}
                 </p>
               </div>
               <button
@@ -821,7 +943,7 @@ grant all privileges on table public.rt_letters_store to service_role;`;
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-slate-900">
-                    1. Pilih Jenis Surat
+                    1. Pilih Jenis / Kategori Nomor Surat
                   </label>
                   <span className="text-[11px] font-mono text-slate-500">
                     {formData.code}
@@ -830,9 +952,8 @@ grant all privileges on table public.rt_letters_store to service_role;`;
 
                 <select
                   value={formData.code}
-                  disabled={Boolean(editingLetterId)}
                   onChange={(e) => handleSelectLetterType(e.target.value as LetterCode)}
-                  className="w-full px-3 py-2.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-800 disabled:bg-slate-100"
+                  className="w-full px-3 py-2.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-800"
                 >
                   {LETTER_TYPE_DEFS.map((t) => (
                     <option key={t.code} value={t.code}>
@@ -848,9 +969,8 @@ grant all privileges on table public.rt_letters_store to service_role;`;
                       <button
                         key={t.code}
                         type="button"
-                        disabled={Boolean(editingLetterId)}
                         onClick={() => handleSelectLetterType(t.code)}
-                        className={`px-2.5 py-2 text-left rounded-lg border text-[11px] transition-colors disabled:opacity-60 ${
+                        className={`px-2.5 py-2 text-left rounded-lg border text-[11px] transition-colors ${
                           active
                             ? 'bg-emerald-800 text-white border-emerald-800 font-semibold'
                             : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -3404,7 +3524,7 @@ grant all privileges on table public.rt_letters_store to service_role;`;
                     {saving
                       ? 'Menyimpan...'
                       : editingLetterId
-                        ? 'Simpan Perubahan (Nomor Tetap)'
+                        ? 'Simpan Perubahan'
                         : 'Simpan & Terbitkan Nomor'}
                   </span>
                 </button>
@@ -3423,8 +3543,7 @@ grant all privileges on table public.rt_letters_store to service_role;`;
                     Pratinjau Langsung (A4 · Margin 2 cm)
                   </div>
                   <div className="text-[11px] text-slate-500 font-mono">
-                    {editingRecord?.letterNumber ||
-                      lastSavedRecord?.letterNumber ||
+                    {activeLetterNumberOverride ||
                       'Belum disimpan — nomor terbit saat disimpan'}
                   </div>
                 </div>
@@ -3437,8 +3556,7 @@ grant all privileges on table public.rt_letters_store to service_role;`;
                         data: formData,
                         seqNumber:
                           editingRecord?.seqNumber ?? lastSavedRecord?.seqNumber ?? null,
-                        letterNumberOverride:
-                          editingRecord?.letterNumber ?? lastSavedRecord?.letterNumber,
+                        letterNumberOverride: activeLetterNumberOverride,
                         kopOverride: editingRecord?.kopSnapshot || settings.kop,
                         regionTagOverride:
                           editingRecord?.regionTagSnapshot || settings.regionTag,
@@ -3473,9 +3591,7 @@ grant all privileges on table public.rt_letters_store to service_role;`;
                   seqNumber={
                     editingRecord?.seqNumber ?? lastSavedRecord?.seqNumber ?? null
                   }
-                  letterNumberOverride={
-                    editingRecord?.letterNumber ?? lastSavedRecord?.letterNumber
-                  }
+                  letterNumberOverride={activeLetterNumberOverride}
                   regionTagOverride={
                     editingRecord?.regionTagSnapshot || settings.regionTag
                   }
@@ -3680,12 +3796,21 @@ grant all privileges on table public.rt_letters_store to service_role;`;
                             setCancellingTarget(item);
                             setCancelReason('');
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg"
                         >
                           <Ban className="w-3 h-3" />
                           <span>Batalkan</span>
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => setDeletingTarget(item)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>Hapus</span>
+                      </button>
                     </div>
                   </div>
                 );
@@ -3841,6 +3966,50 @@ grant all privileges on table public.rt_letters_store to service_role;`;
                 className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-lg"
               >
                 {cancellingBusy ? 'Membatalkan...' : 'Ya, Batalkan Surat'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL KONFIRMASI HAPUS PERMANEN SURAT */}
+      {deletingTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => !deletingBusy && setDeletingTarget(null)}
+        >
+          <div
+            className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h4 className="text-sm font-bold text-slate-900">
+                Hapus Surat {deletingTarget.letterNumber}?
+              </h4>
+              <p className="text-xs text-slate-600 mt-1">
+                Surat <strong>{deletingTarget.applicantSummary}</strong> akan dihapus permanen
+                dari daftar arsip dan tidak dapat dikembalikan.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => setDeletingTarget(null)}
+                className="px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 rounded-lg"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-lg"
+              >
+                {deletingBusy ? 'Menghapus...' : 'Ya, Hapus Permanen'}
               </button>
             </div>
           </div>

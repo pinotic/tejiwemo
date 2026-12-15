@@ -5684,9 +5684,9 @@ app.patch(
 
     const body = (req.body || {}) as { formData?: LetterFormData };
     const formData = body.formData;
-    if (!formData || typeof formData !== 'object' || formData.code !== existing.code) {
+    if (!formData || typeof formData !== 'object' || !VALID_LETTER_CODES.has(formData.code)) {
       res.status(400).json({
-        error: 'Jenis surat tidak boleh diubah saat mengedit arsip (nomor surat tetap).',
+        error: 'Data atau kategori jenis surat tidak valid.',
       });
       return;
     }
@@ -5701,9 +5701,41 @@ app.patch(
     const actor = req.authUser?.displayName || 'Pengurus RT';
     const clonedForm = JSON.parse(JSON.stringify(formData)) as LetterFormData;
 
-    // Nomor surat, tahun, bulan romawi, dan seqNumber TETAP tidak berubah saat edit arsip
+    const { year, romanMonth } = extractDateParts(clonedForm.letterDate);
+    const regionTag =
+      existing.regionTagSnapshot || lettersStore.settings.regionTag || 'RT.01/RW.05';
+
+    // Pertahankan nomor urut (seqNumber) bila tidak bentrok; perbarui kategori kode / bulan / tahun pada nomor surat
+    let seqNumber = existing.seqNumber;
+    const otherLetters = lettersStore.letters.filter((l) => l.id !== id);
+    const usedNumbers = new Set(otherLetters.map((l) => l.letterNumber));
+    const usedYearSeq = new Set(
+      otherLetters.filter((l) => l.year === year).map((l) => l.seqNumber)
+    );
+
+    let letterNumber = formatLetterNumber(
+      seqNumber,
+      clonedForm.code,
+      clonedForm.letterDate,
+      regionTag
+    );
+    while (usedYearSeq.has(seqNumber) || usedNumbers.has(letterNumber)) {
+      seqNumber += 1;
+      letterNumber = formatLetterNumber(
+        seqNumber,
+        clonedForm.code,
+        clonedForm.letterDate,
+        regionTag
+      );
+    }
+
     const updated: LetterRecord = {
       ...existing,
+      seqNumber,
+      year,
+      monthRoman: romanMonth,
+      code: clonedForm.code,
+      letterNumber,
       applicantSummary: deriveApplicantSummary(clonedForm),
       primaryNik: derivePrimaryNik(clonedForm),
       formData: clonedForm,
@@ -5716,6 +5748,25 @@ app.patch(
     saveLettersStore(lettersStore);
 
     res.json({ letter: updated });
+  }
+);
+
+app.delete(
+  '/api/letters/:id',
+  requirePengurusPermission('surat_undangan'),
+  (req: AuthedRequest, res) => {
+    if (!assertSupabaseLettersReady(res)) return;
+    const { id } = req.params;
+    const existing = lettersStore.letters.find((l) => l.id === id);
+    if (!existing) {
+      res.status(404).json({ error: 'Arsip surat tidak ditemukan.' });
+      return;
+    }
+
+    lettersStore.letters = lettersStore.letters.filter((l) => l.id !== id);
+    saveLettersStore(lettersStore);
+
+    res.json({ deletedId: id, letterNumber: existing.letterNumber });
   }
 );
 
