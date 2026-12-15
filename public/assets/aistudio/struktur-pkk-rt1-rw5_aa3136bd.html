@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Struktur Pengurus PKK RT 1 / RW 5 2027-2031</title>
+<style>
+:root{
+  --g:#0f6e56; --g-d:#085041; --g-l:#e1f5ee;
+  --p:#534ab7; --p-d:#3c3489; --p-l:#eeedfe;
+  --k:#5e5e5e; --k-d:#2c2c2c; --k-l:#f1f1ef;
+  --line:#5f7a70; --bg:#f4faf6; --ink:#1d2b26;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
+.wrap{max-width:980px;margin:0 auto;padding:28px 16px 40px}
+header{text-align:center;margin-bottom:28px}
+header h1{margin:0;font-size:clamp(22px,4vw,32px);font-weight:700;color:var(--g-d);letter-spacing:.2px}
+header p{margin:6px 0 0;font-style:italic;color:var(--g)}
+.chart{display:flex;flex-direction:column;align-items:center}
+.card{position:relative;border:1px solid;border-radius:12px;padding:12px 16px;text-align:center;transition:transform .2s ease,box-shadow .2s ease}
+.card:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(15,110,86,.15)}
+.card .role{display:block;font-weight:600;font-size:15px}
+.card .name{display:block;font-size:14px}
+.teal{background:var(--g-l);border-color:var(--g);color:var(--g-d)}
+.purple{background:var(--p-l);border-color:var(--p);color:var(--p-d)}
+.gray{background:var(--k-l);border-color:var(--k);color:var(--k-d)}
+.penasihat{width:100%;max-width:760px}
+.penasihat ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 22px;justify-content:center;font-size:14px}
+.vline,.vdash{width:2px;height:36px;flex:none}
+.vline{background:var(--line)}
+.vdash{background:repeating-linear-gradient(to bottom,var(--line) 0 6px,transparent 6px 10px);background-size:2px 10px}
+.hline{height:2px;width:34px;background:var(--line);flex:none}
+.core{display:flex;align-items:center;justify-content:center;width:100%}
+.core .card{flex:0 1 230px}
+.core .ketua{flex-basis:240px;border-width:2px}
+.group{width:100%;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}
+.group h2{margin:0 0 12px;font-size:16px;color:var(--g-d)}
+.seksi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.kel{position:relative;width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:20px}
+.kel::before{content:"";position:absolute;top:-20px;left:calc((100% - 32px)/6);right:calc((100% - 32px)/6);border-top:2px dashed var(--line)}
+.kel .card::before{content:"";position:absolute;top:-22px;left:50%;height:22px;border-left:2px dashed var(--line)}
+.kel .card{text-align:left}
+.kel .role{text-align:center;margin-bottom:6px}
+.kel ol{margin:0;padding-left:22px;font-size:14px}
+.legend{display:flex;gap:24px;justify-content:center;flex-wrap:wrap;margin-top:28px;font-size:13px;color:#4a5a54}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.legend i{display:inline-block;width:36px;height:0;border-top:2px solid var(--line)}
+.legend i.d{border-top-style:dashed}
+button{margin:18px auto 0;display:block;font:inherit;font-size:13px;padding:7px 16px;border-radius:8px;border:1px solid var(--g);background:#fff;color:var(--g-d);cursor:pointer}
+button:hover{background:var(--g-l)}
+
+.play .card,.play .group,.play .legend{animation:rise .6s ease both;animation-delay:calc(var(--i)*110ms)}
+.play .vline{transform-origin:top;animation:growY .4s ease both;animation-delay:calc(var(--i)*110ms)}
+.play .vdash{transform-origin:top;animation:growY .4s ease both,flow 1s linear infinite;animation-delay:calc(var(--i)*110ms),0s}
+.play .hline{animation:growX .4s ease both;animation-delay:calc(var(--i)*110ms)}
+.play .kel::before,.play .kel .card::before{animation:fade .6s ease both;animation-delay:1.7s}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes growY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes growX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes flow{to{background-position:0 10px}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.play *{animation:none !important}}
+
+@media (max-width:760px){
+  .seksi{grid-template-columns:repeat(2,1fr)}
+  .kel{grid-template-columns:1fr;margin-top:0}
+  .kel::before,.kel .card::before{display:none}
+  .kel .card{margin-top:12px}
+  .core{flex-direction:column}
+  .core .card{width:100%;max-width:300px;flex-basis:auto}
+  .core .ketua{order:1}.core .sekr{order:2}.core .bend{order:3}
+  .core .hline{display:none}
+  .core .sekr{margin-top:12px}.core .bend{margin-top:12px}
+}
+@media (max-width:480px){.seksi{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Struktur Pengurus PKK RT 1 / RW 5</h1>
+    <p>Periode 2027-2031 &middot; Bersama Membangun Keluarga Sejahtera, Menuju Lingkungan yang Harmonis</p>
+  </header>
+
+  <div class="chart play" id="chart">
+    <div class="card gray penasihat" style="--i:0">
+      <span class="role">Penasihat PKK</span>
+      <ul>
+        <li>1. Bu Sih Wage</li><li>2. Bu Firdausiah</li><li>3. Bu Ita Syukur</li><li>4. Bu Nur Edy</li><li>5. Bu Sukriyah Elly</li><li>6. Bu Sri Anwar</li>
+      </ul>
+    </div>
+    <div class="vdash" style="--i:1"></div>
+
+    <div class="core">
+      <div class="card teal sekr" style="--i:3"><span class="role">Sekretaris</span><span class="name">Bu Sumiati Sidiq</span></div>
+      <div class="hline" style="--i:3"></div>
+      <div class="card teal ketua" style="--i:2"><span class="role">Ketua</span><span class="name">Bu Nanik Alwi</span></div>
+      <div class="hline" style="--i:3"></div>
+      <div class="card teal bend" style="--i:3"><span class="role">Bendahara</span><span class="name">Bu Aliyana Rizal</span></div>
+    </div>
+    <div class="vline" style="--i:4"></div>
+
+    <div class="card teal" style="--i:5;min-width:230px"><span class="role">Wakil Ketua</span><span class="name">Bu Azizah Mega</span></div>
+    <div class="vline" style="--i:6"></div>
+
+    <div class="group" style="--i:7">
+      <h2>Seksi-seksi</h2>
+      <div class="seksi">
+        <div class="card purple" style="--i:8"><span class="role">Sie Arisan Wajib</span><span class="name">Bu Astunik Abdurrahman</span></div>
+        <div class="card purple" style="--i:9"><span class="role">Sie Arisan Beras</span><span class="name">Bu Srikah Teguh</span></div>
+        <div class="card purple" style="--i:10"><span class="role">Sie Arisan Gula</span><span class="name">Bu Asriyah Joko</span></div>
+        <div class="card purple" style="--i:11"><span class="role">Sie Sosial</span><span class="name">Bu Evi Yuyun</span></div>
+        <div class="card purple" style="--i:12"><span class="role">Sie Tumpeng Pungkur</span><span class="name">Wahyu Wijayanti</span></div>
+        <div class="card purple" style="--i:13"><span class="role">Sie Agustusan Karnaval</span><span class="name">Bu Keni Udin</span></div>
+      </div>
+    </div>
+    <div class="vdash" style="--i:14"></div>
+
+    <div class="kel">
+      <div class="card gray" style="--i:15">
+        <span class="role">Ketua Dawis</span>
+        <ol><li>Bu Sih Wage</li><li>Bu Puji Efriyati</li><li>Bu Diyah Arofah</li><li>Bu Suwatin Agus</li></ol>
+      </div>
+      <div class="card gray" style="--i:16">
+        <span class="role">Sosial Keagamaan</span>
+        <ol><li>Bu Firdausiah</li><li>Bu Sih Wage</li><li>Bu Ines Fadhol</li><li>Bu Supiani</li><li>Bu Diyah Arofah</li><li>Bu Ita Syukur</li><li>Bu Nur Edy</li></ol>
+      </div>
+      <div class="card gray" style="--i:17">
+        <span class="role">Sosial Kemasyarakatan</span>
+        <ol><li>Bu Asriyah Joko</li><li>Bu Keni Udin</li><li>Bu Wahyu</li><li>Bu Lia Rio</li><li>Bu Wuri Ari</li><li>Bu Janah Bagio</li><li>Bu Puji Efriyati</li><li>Bu Ida Iwan</li><li>Bu Solihah</li><li>Bu Atta Imam</li><li>Bu Aisyah</li></ol>
+      </div>
+    </div>
+
+    <div class="legend" style="--i:18">
+      <span><i></i>Garis komando</span>
+      <span><i class="d"></i>Garis koordinasi / konsultasi</span>
+    </div>
+  </div>
+  <button id="replay" type="button">Putar ulang animasi</button>
+</div>
+<script>
+document.getElementById('replay').addEventListener('click',function(){
+  var c=document.getElementById('chart');
+  c.classList.remove('play');
+  void c.offsetWidth;
+  c.classList.add('play');
+});
+</script>
+</body>
+</html>

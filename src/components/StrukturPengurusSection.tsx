@@ -22,9 +22,10 @@ interface StrukturPengurusSectionProps {
   onBackHome?: () => void;
 }
 
-type StrukturSubTab = 'bagan' | 'pengurus_rt' | 'pkk';
+type StrukturSubTab = 'bagan' | 'bagan_pkk' | 'pengurus_rt' | 'pkk';
 
 const STRUKTUR_ASSET_URL = '/assets/aistudio/struktur-rt01-rw05_4e439f70.html';
+const STRUKTUR_PKK_ASSET_URL = '/assets/aistudio/struktur-pkk-rt1-rw5_aa3136bd.html';
 
 const RT_BIDANG_GROUPS: Array<{
   id: string;
@@ -128,6 +129,87 @@ const RT_BIDANG_GROUPS: Array<{
   },
 ];
 
+const PKK_BAGAN_GROUPS: Array<{
+  id: string;
+  title: string;
+  members: Array<{ name: string; role: string }>;
+}> = [
+  {
+    id: 'pkk-penasihat',
+    title: 'Penasihat PKK',
+    members: [
+      { name: 'Bu Sih Wage', role: 'Penasihat PKK' },
+      { name: 'Bu Firdausiah', role: 'Penasihat PKK' },
+      { name: 'Bu Ita Syukur', role: 'Penasihat PKK' },
+      { name: 'Bu Nur Edy', role: 'Penasihat PKK' },
+      { name: 'Bu Sukriyah Elly', role: 'Penasihat PKK' },
+      { name: 'Bu Sri Anwar', role: 'Penasihat PKK' },
+    ],
+  },
+  {
+    id: 'pkk-inti-bagan',
+    title: 'Pengurus Inti PKK (Bagan 2027 – 2031)',
+    members: [
+      { name: 'Bu Nanik Alwi', role: 'Ketua PKK' },
+      { name: 'Bu Azizah Mega', role: 'Wakil Ketua PKK' },
+      { name: 'Bu Sumiati Sidiq', role: 'Sekretaris PKK' },
+      { name: 'Bu Aliyana Rizal', role: 'Bendahara PKK' },
+    ],
+  },
+  {
+    id: 'pkk-seksi-bagan',
+    title: 'Seksi-seksi PKK',
+    members: [
+      { name: 'Bu Astunik Abdurrahman', role: 'Sie Arisan Wajib' },
+      { name: 'Bu Srikah Teguh', role: 'Sie Arisan Beras' },
+      { name: 'Bu Asriyah Joko', role: 'Sie Arisan Gula' },
+      { name: 'Bu Evi Yuyun', role: 'Sie Sosial' },
+      { name: 'Wahyu Wijayanti', role: 'Sie Tumpeng Pungkur' },
+      { name: 'Bu Keni Udin', role: 'Sie Agustusan Karnaval' },
+    ],
+  },
+  {
+    id: 'pkk-dawis-bagan',
+    title: 'Ketua Dawis',
+    members: [
+      { name: 'Bu Sih Wage', role: 'Ketua Dawis' },
+      { name: 'Bu Puji Efriyati', role: 'Ketua Dawis' },
+      { name: 'Bu Diyah Arofah', role: 'Ketua Dawis' },
+      { name: 'Bu Suwatin Agus', role: 'Ketua Dawis' },
+    ],
+  },
+  {
+    id: 'pkk-agama-bagan',
+    title: 'Sosial Keagamaan PKK',
+    members: [
+      { name: 'Bu Firdausiah', role: 'Sosial Keagamaan' },
+      { name: 'Bu Sih Wage', role: 'Sosial Keagamaan' },
+      { name: 'Bu Ines Fadhol', role: 'Sosial Keagamaan' },
+      { name: 'Bu Supiani', role: 'Sosial Keagamaan' },
+      { name: 'Bu Diyah Arofah', role: 'Sosial Keagamaan' },
+      { name: 'Bu Ita Syukur', role: 'Sosial Keagamaan' },
+      { name: 'Bu Nur Edy', role: 'Sosial Keagamaan' },
+    ],
+  },
+  {
+    id: 'pkk-masyarakat-bagan',
+    title: 'Sosial Kemasyarakatan PKK',
+    members: [
+      { name: 'Bu Asriyah Joko', role: 'Sosial Kemasyarakatan' },
+      { name: 'Bu Keni Udin', role: 'Sosial Kemasyarakatan' },
+      { name: 'Bu Wahyu', role: 'Sosial Kemasyarakatan' },
+      { name: 'Bu Lia Rio', role: 'Sosial Kemasyarakatan' },
+      { name: 'Bu Wuri Ari', role: 'Sosial Kemasyarakatan' },
+      { name: 'Bu Janah Bagio', role: 'Sosial Kemasyarakatan' },
+      { name: 'Bu Puji Efriyati', role: 'Sosial Kemasyarakatan' },
+      { name: 'Bu Ida Iwan', role: 'Sosial Kemasyarakatan' },
+      { name: 'Bu Solihah', role: 'Sosial Kemasyarakatan' },
+      { name: 'Bu Atta Imam', role: 'Sosial Kemasyarakatan' },
+      { name: 'Bu Aisyah', role: 'Sosial Kemasyarakatan' },
+    ],
+  },
+];
+
 function getInitials(name: string): string {
   const cleaned = name
     .replace(/^(Bpk\.|Ibu|H\.|Hj\.|Sdr\.)\s*/gi, '')
@@ -166,8 +248,11 @@ export function StrukturPengurusSection({
 
   const [openPkkGroups, setOpenPkkGroups] = useState<Record<string, boolean>>({});
 
-  const resizeObserverRef = useRef<ResizeObserver | null>(null);
-  const measureRafRef = useRef<number | null>(null);
+  const measureTimersRef = useRef<number[]>([]);
+
+  const isBaganTab = subTab === 'bagan' || subTab === 'bagan_pkk';
+  const activeBaganUrl =
+    subTab === 'bagan_pkk' ? STRUKTUR_PKK_ASSET_URL : STRUKTUR_ASSET_URL;
 
   const measureIframeHeight = useCallback(() => {
     const iframe = iframeRef.current;
@@ -175,9 +260,9 @@ export function StrukturPengurusSection({
     try {
       const doc = iframe.contentDocument;
       if (!doc) return;
-      const rootEl = doc.querySelector('.struktur') || doc.body;
+      const rootEl = doc.querySelector('.struktur, .wrap') || doc.body;
       if (!rootEl) return;
-      const measured = Math.ceil(rootEl.getBoundingClientRect().height) + 20;
+      const measured = Math.ceil(rootEl.getBoundingClientRect().height) + 28;
       if (measured > 200) {
         setIframeHeight((prev) => (Math.abs(prev - measured) >= 4 ? measured : prev));
       }
@@ -186,39 +271,50 @@ export function StrukturPengurusSection({
     }
   }, []);
 
-  const scheduleMeasureIframeHeight = useCallback(() => {
-    if (measureRafRef.current !== null) {
-      window.cancelAnimationFrame(measureRafRef.current);
+  const clearMeasureTimers = useCallback(() => {
+    if (measureTimersRef.current.length > 0) {
+      measureTimersRef.current.forEach((id) => window.clearTimeout(id));
+      measureTimersRef.current = [];
     }
-    measureRafRef.current = window.requestAnimationFrame(() => {
-      measureRafRef.current = null;
-      measureIframeHeight();
-    });
-  }, [measureIframeHeight]);
+  }, []);
+
+  const scheduleMeasureIframeHeight = useCallback(
+    (delays: number[] = [60]) => {
+      clearMeasureTimers();
+      measureTimersRef.current = delays.map((ms) =>
+        window.setTimeout(() => {
+          measureIframeHeight();
+        }, ms)
+      );
+    },
+    [clearMeasureTimers, measureIframeHeight]
+  );
 
   useEffect(() => {
-    const handleResize = () => scheduleMeasureIframeHeight();
+    const handleResize = () => scheduleMeasureIframeHeight([100, 320]);
     window.addEventListener('resize', handleResize);
     return () => {
       window.removeEventListener('resize', handleResize);
-      if (measureRafRef.current !== null) {
-        window.cancelAnimationFrame(measureRafRef.current);
-        measureRafRef.current = null;
-      }
-      if (resizeObserverRef.current) {
-        resizeObserverRef.current.disconnect();
-        resizeObserverRef.current = null;
-      }
+      clearMeasureTimers();
     };
-  }, [scheduleMeasureIframeHeight]);
+  }, [scheduleMeasureIframeHeight, clearMeasureTimers]);
 
   useEffect(() => {
-    if (subTab === 'bagan') {
-      const timer = window.setTimeout(scheduleMeasureIframeHeight, 120);
-      return () => window.clearTimeout(timer);
+    if (isBaganTab) {
+      scheduleMeasureIframeHeight([60, 280]);
+    } else {
+      clearMeasureTimers();
     }
-    return undefined;
-  }, [subTab, mobileZoomed, scheduleMeasureIframeHeight]);
+  }, [isBaganTab, subTab, mobileZoomed, scheduleMeasureIframeHeight, clearMeasureTimers]);
+
+  const handleSelectSubTab = (nextTab: StrukturSubTab) => {
+    if (nextTab === subTab) return;
+    if (nextTab === 'bagan' || nextTab === 'bagan_pkk') {
+      setLoaded(false);
+      setIframeHeight(nextTab === 'bagan_pkk' ? 1050 : 980);
+    }
+    setSubTab(nextTab);
+  };
 
   const handleIframeLoad = () => {
     setLoaded(true);
@@ -229,20 +325,17 @@ export function StrukturPengurusSection({
       if (doc) {
         if (doc.body) {
           doc.body.style.padding = '8px';
-          doc.body.style.background = '#ffffff';
+          if (subTab === 'bagan') {
+            doc.body.style.background = '#ffffff';
+          }
         }
-        scheduleMeasureIframeHeight();
-        if (resizeObserverRef.current) {
-          resizeObserverRef.current.disconnect();
-          resizeObserverRef.current = null;
-        }
-        const targetEl = doc.querySelector('.struktur') || doc.body;
-        if (typeof ResizeObserver !== 'undefined' && targetEl) {
-          const ro = new ResizeObserver(() => {
-            scheduleMeasureIframeHeight();
-          });
-          ro.observe(targetEl);
-          resizeObserverRef.current = ro;
+        scheduleMeasureIframeHeight([20, 180, 500]);
+        if (doc.fonts?.ready) {
+          doc.fonts.ready
+            .then(() => {
+              measureIframeHeight();
+            })
+            .catch(() => {});
         }
       }
     } catch {
@@ -327,6 +420,8 @@ export function StrukturPengurusSection({
         (p.note || '').toLowerCase().includes(q) ||
         resolved.groupTitle.toLowerCase().includes(q)
       ) {
+        const dedupeKey = `pkk-${p.name.toLowerCase()}-${p.position.toLowerCase()}`;
+        seenKeys.add(dedupeKey);
         results.push({
           key: `pkk-${p.id}`,
           name: p.name,
@@ -335,6 +430,29 @@ export function StrukturPengurusSection({
           source: 'PKK',
           photoUrl: p.photoUrl,
         });
+      }
+    }
+
+    for (const grp of PKK_BAGAN_GROUPS) {
+      const groupMatched = grp.title.toLowerCase().includes(q);
+      for (const m of grp.members) {
+        if (
+          groupMatched ||
+          m.name.toLowerCase().includes(q) ||
+          m.role.toLowerCase().includes(q)
+        ) {
+          const dedupeKey = `pkk-${m.name.toLowerCase()}-${m.role.toLowerCase()}`;
+          if (!seenKeys.has(dedupeKey)) {
+            seenKeys.add(dedupeKey);
+            results.push({
+              key: `pkk-bagan-${grp.id}-${m.name}-${m.role}`,
+              name: m.name,
+              position: m.role,
+              groupLabel: grp.title,
+              source: 'PKK',
+            });
+          }
+        }
       }
     }
 
@@ -471,7 +589,7 @@ export function StrukturPengurusSection({
               type="button"
               role="tab"
               aria-selected={subTab === 'bagan'}
-              onClick={() => setSubTab('bagan')}
+              onClick={() => handleSelectSubTab('bagan')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors ${
                 subTab === 'bagan'
                   ? 'bg-emerald-800 text-white border-emerald-800'
@@ -485,8 +603,23 @@ export function StrukturPengurusSection({
             <button
               type="button"
               role="tab"
+              aria-selected={subTab === 'bagan_pkk'}
+              onClick={() => handleSelectSubTab('bagan_pkk')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors ${
+                subTab === 'bagan_pkk'
+                  ? 'bg-teal-800 text-white border-teal-800'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <Network className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Bagan Struktur PKK</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
               aria-selected={subTab === 'pengurus_rt'}
-              onClick={() => setSubTab('pengurus_rt')}
+              onClick={() => handleSelectSubTab('pengurus_rt')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors ${
                 subTab === 'pengurus_rt'
                   ? 'bg-emerald-800 text-white border-emerald-800'
@@ -501,7 +634,7 @@ export function StrukturPengurusSection({
               type="button"
               role="tab"
               aria-selected={subTab === 'pkk'}
-              onClick={() => setSubTab('pkk')}
+              onClick={() => handleSelectSubTab('pkk')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors ${
                 subTab === 'pkk'
                   ? 'bg-teal-800 text-white border-teal-800'
@@ -513,7 +646,7 @@ export function StrukturPengurusSection({
             </button>
           </div>
 
-          {subTab === 'bagan' && (
+          {isBaganTab && (
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <div className="sm:hidden inline-flex items-center p-1 bg-slate-100 border border-slate-200 rounded-lg">
                 <button
@@ -629,18 +762,20 @@ export function StrukturPengurusSection({
         </div>
       )}
 
-      {/* TAB 1: Bagan Struktur RT */}
-      {subTab === 'bagan' && (
+      {/* TAB 1 & 2: Bagan Struktur RT / Bagan Struktur PKK */}
+      {isBaganTab && (
         <div className="space-y-2">
           {mobileZoomed && (
             <p className="sm:hidden text-[11px] text-slate-500 px-1">
-              Mode diperbesar aktif — geser ke kiri/kanan untuk membaca detail tiap bidang dengan tulisan lebih besar.
+              Mode diperbesar aktif — geser ke kiri/kanan untuk membaca detail tiap bagian dengan tulisan lebih besar.
             </p>
           )}
-          <div className="bg-white border border-slate-200 rounded-2xl p-2 sm:p-5 overflow-x-auto shadow-xs">
+          <div className="relative bg-white border border-slate-200 rounded-2xl p-2 sm:p-5 overflow-x-auto shadow-xs">
             {!loaded && (
               <div className="py-12 text-center text-xs text-slate-500">
-                Memuat bagan struktur pengurus...
+                {subTab === 'bagan_pkk'
+                  ? 'Memuat bagan struktur PKK...'
+                  : 'Memuat bagan struktur pengurus...'}
               </div>
             )}
             <div
@@ -651,14 +786,19 @@ export function StrukturPengurusSection({
               }
             >
               <iframe
+                key={activeBaganUrl}
                 ref={iframeRef}
-                src={STRUKTUR_ASSET_URL}
-                title="Struktur Pengurus RT.01 RW.05 Periode 2027 – 2031"
+                src={activeBaganUrl}
+                title={
+                  subTab === 'bagan_pkk'
+                    ? 'Struktur Pengurus PKK RT 1 / RW 5 Periode 2027 – 2031'
+                    : 'Struktur Pengurus RT.01 RW.05 Periode 2027 – 2031'
+                }
                 onLoad={handleIframeLoad}
                 scrolling="no"
-                style={{ height: `${iframeHeight}px` }}
+                style={{ height: loaded ? `${iframeHeight}px` : '0px' }}
                 className={`w-full border-0 block transition-opacity duration-200 ${
-                  loaded ? 'opacity-100' : 'opacity-0 h-0'
+                  loaded ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
               />
             </div>
@@ -828,13 +968,23 @@ export function StrukturPengurusSection({
                 Pengurus inti dan seksi-seksi (Sie.) PKK yang diperbarui langsung oleh pengurus melalui dashboard admin.
               </p>
             </div>
-            <div className="flex items-center gap-3 bg-white/10 border border-white/15 rounded-xl px-4 py-2.5 shrink-0">
-              <Users className="w-5 h-5 text-teal-200" aria-hidden="true" />
-              <div>
-                <div className="font-mono text-lg font-bold leading-none tabular-nums">
-                  {pkkMembers.length}
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSelectSubTab('bagan_pkk')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-950 bg-white hover:bg-teal-50 rounded-xl transition-colors"
+              >
+                <Network className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Lihat Bagan PKK</span>
+              </button>
+              <div className="flex items-center gap-3 bg-white/10 border border-white/15 rounded-xl px-4 py-2.5">
+                <Users className="w-5 h-5 text-teal-200" aria-hidden="true" />
+                <div>
+                  <div className="font-mono text-lg font-bold leading-none tabular-nums">
+                    {pkkMembers.length}
+                  </div>
+                  <div className="text-[11px] text-teal-100 mt-0.5">Personel PKK</div>
                 </div>
-                <div className="text-[11px] text-teal-100 mt-0.5">Personel PKK</div>
               </div>
             </div>
           </div>

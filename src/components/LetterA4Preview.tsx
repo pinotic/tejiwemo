@@ -297,25 +297,27 @@ export function LetterA4Preview({
     const el = containerRef.current;
     const innerEl = innerRef.current;
     if (!el) return;
-    let rafId: number | null = null;
+    let timerId: number | null = null;
+    let lastWidth = -1;
     const updateMetrics = () => {
       const w = el.clientWidth;
-      if (w > 0) {
+      if (w > 0 && w !== lastWidth) {
+        lastWidth = w;
         const a4Px = 794;
         const nextScale = Math.min(1, (w - 8) / a4Px);
         setScaleRatio((prev) => (Math.abs(prev - nextScale) >= 0.002 ? nextScale : prev));
       }
       if (innerEl) {
         const nextH = innerEl.scrollHeight;
-        setContentHeight((prev) => (prev !== nextH ? nextH : prev));
+        setContentHeight((prev) => (prev === null || Math.abs(prev - nextH) >= 2 ? nextH : prev));
       }
     };
     const scheduleUpdate = () => {
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        timerId = null;
         updateMetrics();
-      });
+      }, 32);
     };
     updateMetrics();
     if (typeof ResizeObserver !== 'undefined') {
@@ -323,13 +325,13 @@ export function LetterA4Preview({
       ro.observe(el);
       if (innerEl) ro.observe(innerEl);
       return () => {
-        if (rafId !== null) window.cancelAnimationFrame(rafId);
+        if (timerId !== null) window.clearTimeout(timerId);
         ro.disconnect();
       };
     }
     window.addEventListener('resize', scheduleUpdate);
     return () => {
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (timerId !== null) window.clearTimeout(timerId);
       window.removeEventListener('resize', scheduleUpdate);
     };
   }, [forPrintRoot]);
