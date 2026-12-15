@@ -1,7 +1,7 @@
 import { Check, Copy, ImageDown, MessageCircle, Newspaper, Plus, Share2, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { authFetch } from '../lib/auth';
-import { formatDateId } from '../lib/format';
+import { formatDateId, getDivisionShortLabel } from '../lib/format';
 import { compressImageFile } from '../lib/imageUpload';
 import {
   buildCleanShareUrl,
@@ -9,7 +9,7 @@ import {
   getSharePreviewNotice,
   triggerDownloadFile,
 } from '../lib/shareCard';
-import type { NewsItem, UserRole } from '../types';
+import type { DivisionId, DivisionInfo, NewsItem, UserRole } from '../types';
 
 const DEFAULT_NEWS_CATEGORIES = [
   'Pengumuman',
@@ -21,6 +21,7 @@ const DEFAULT_NEWS_CATEGORIES = [
 
 interface BeritaSectionProps {
   news: NewsItem[];
+  divisions?: DivisionInfo[];
   role: UserRole;
   compact?: boolean;
   regionCode?: string;
@@ -32,6 +33,7 @@ interface BeritaSectionProps {
 
 export function BeritaSection({
   news,
+  divisions = [],
   role,
   compact = false,
   regionCode = 'RT 01 / RW 05',
@@ -55,6 +57,10 @@ export function BeritaSection({
   const [customCategories, setCustomCategories] = useState<string[]>([]);
   const [addingCategory, setAddingCategory] = useState(false);
   const [newCategoryInput, setNewCategoryInput] = useState('');
+  const [divisionId, setDivisionId] = useState<DivisionId>('');
+  const [customDivisions, setCustomDivisions] = useState<string[]>([]);
+  const [addingDivision, setAddingDivision] = useState(false);
+  const [newDivisionInput, setNewDivisionInput] = useState('');
   const [author, setAuthor] = useState('Pengurus RT 01 / RW 05');
   const [imageUrl, setImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -101,6 +107,20 @@ export function BeritaSection({
     return list;
   }, [news, customCategories, category]);
 
+  const availableDivisions = useMemo(() => {
+    const map = new Map<string, string>();
+    divisions.forEach((d) => map.set(d.id, d.shortName));
+    const pushCustom = (raw: string | undefined) => {
+      const trimmed = (raw || '').trim();
+      if (!trimmed || trimmed === 'umum' || map.has(trimmed)) return;
+      map.set(trimmed, getDivisionShortLabel(trimmed, divisions));
+    };
+    news.forEach((n) => pushCustom(n.divisionId));
+    customDivisions.forEach(pushCustom);
+    pushCustom(divisionId);
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [divisions, news, customDivisions, divisionId]);
+
   const visibleNews = useMemo(() => {
     const filtered =
       selectedCategory === 'all'
@@ -131,6 +151,18 @@ export function BeritaSection({
     return cleaned;
   };
 
+  const applyCustomDivision = (rawValue: string): string | null => {
+    const cleaned = rawValue.trim().slice(0, 60);
+    if (!cleaned) return null;
+    setCustomDivisions((prev) =>
+      prev.some((d) => d.toLowerCase() === cleaned.toLowerCase()) ? prev : [...prev, cleaned]
+    );
+    setDivisionId(cleaned);
+    setNewDivisionInput('');
+    setAddingDivision(false);
+    return cleaned;
+  };
+
   const handleNewsFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -154,12 +186,15 @@ export function BeritaSection({
     try {
       const resolvedCategory =
         (addingCategory && applyCustomCategory(newCategoryInput)) || category;
+      const resolvedDivision =
+        (addingDivision && applyCustomDivision(newDivisionInput)) || divisionId;
       const res = await authFetch('/api/news', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title,
           category: resolvedCategory,
+          divisionId: resolvedDivision,
           author,
           imageUrl,
           summary,
@@ -173,6 +208,9 @@ export function BeritaSection({
       setCategory('Pengumuman');
       setAddingCategory(false);
       setNewCategoryInput('');
+      setDivisionId('');
+      setAddingDivision(false);
+      setNewDivisionInput('');
       setImageUrl('');
       setSummary('');
       setContent('');
@@ -201,9 +239,13 @@ export function BeritaSection({
   const buildNewsWhatsAppText = (item: NewsItem) => {
     const shareUrl = buildShareUrl(item);
     const snippet = (item.summary || item.content || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    const divLabel =
+      item.divisionId && item.divisionId !== 'umum'
+        ? ` · ${getDivisionShortLabel(item.divisionId, divisions)}`
+        : '';
     return [
       `*${item.title}*`,
-      `${item.category} · ${formatDateId(item.publishedAt.slice(0, 10))} (${regionCode})`,
+      `${item.category}${divLabel} · ${formatDateId(item.publishedAt.slice(0, 10))} (${regionCode})`,
       snippet ? `\n${snippet}` : '',
       `\nBaca selengkapnya: ${shareUrl}`,
     ]
@@ -396,10 +438,18 @@ export function BeritaSection({
                 </div>
 
                 <div className="p-4 sm:p-5">
-                  <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
                     <span className="font-semibold text-emerald-800">
                       {item.category}
                     </span>
+                    {item.divisionId && item.divisionId !== 'umum' && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-medium text-slate-700">
+                          {getDivisionShortLabel(item.divisionId, divisions)}
+                        </span>
+                      </>
+                    )}
                     <span aria-hidden="true">·</span>
                     <span>{formatDateId(item.publishedAt.slice(0, 10))}</span>
                   </div>
@@ -490,7 +540,10 @@ export function BeritaSection({
                 <div className="text-xs text-slate-500">
                   <span className="font-semibold text-emerald-800">
                     {readingNews.category}
-                  </span>{' '}
+                  </span>
+                  {readingNews.divisionId && readingNews.divisionId !== 'umum'
+                    ? ` · ${getDivisionShortLabel(readingNews.divisionId, divisions)}`
+                    : ''}{' '}
                   · {formatDateId(readingNews.publishedAt.slice(0, 10))}
                 </div>
                 <button
@@ -737,16 +790,82 @@ export function BeritaSection({
                 />
               )}
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Penulis / Divisi
-                </label>
-                <input
-                  type="text"
-                  value={author}
-                  onChange={(e) => setAuthor(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Divisi Penyelenggara
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingDivision((prev) => !prev);
+                        setNewDivisionInput('');
+                      }}
+                      className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+                    >
+                      {addingDivision ? 'Batal' : '+ Tulis Sendiri'}
+                    </button>
+                  </div>
+                  <select
+                    value={addingDivision ? '__custom__' : divisionId}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') {
+                        setAddingDivision(true);
+                      } else {
+                        setAddingDivision(false);
+                        setDivisionId(e.target.value);
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                  >
+                    <option value="">Umum / Pengurus RT</option>
+                    {availableDivisions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                    <option value="__custom__">+ Tulis Divisi Sendiri...</option>
+                  </select>
+                  {addingDivision && (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={newDivisionInput}
+                        onChange={(e) => setNewDivisionInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            applyCustomDivision(newDivisionInput);
+                          }
+                        }}
+                        placeholder="Contoh: PKK / Karang Taruna"
+                        className="min-w-0 flex-1 px-2.5 py-1.5 text-xs border border-emerald-300 rounded-lg bg-emerald-50/40 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => applyCustomDivision(newDivisionInput)}
+                        disabled={!newDivisionInput.trim()}
+                        className="px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-40 rounded-lg whitespace-nowrap shrink-0"
+                      >
+                        Pakai
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Penulis / Pengirim
+                  </label>
+                  <input
+                    type="text"
+                    value={author}
+                    onChange={(e) => setAuthor(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                  />
+                </div>
               </div>
 
               <div>

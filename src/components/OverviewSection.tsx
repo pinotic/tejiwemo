@@ -366,10 +366,18 @@ export function OverviewSection({
                 </div>
 
                 <div className="p-5">
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
                     <span className="font-semibold text-emerald-800">
                       {leadNews.category}
                     </span>
+                    {leadNews.divisionId && leadNews.divisionId !== 'umum' && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-medium text-slate-700">
+                          {getDivisionShortLabel(leadNews.divisionId, state.divisions)}
+                        </span>
+                      </>
+                    )}
                     <span aria-hidden="true">·</span>
                     <span>{formatDateId(leadNews.publishedAt.slice(0, 10))}</span>
                   </div>
@@ -415,10 +423,18 @@ export function OverviewSection({
                     </div>
                     <div className="min-w-0 flex-1 flex flex-col justify-between h-full">
                       <div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500">
                           <span className="font-semibold text-emerald-800 truncate">
                             {item.category}
                           </span>
+                          {item.divisionId && item.divisionId !== 'umum' && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-medium text-slate-700 truncate">
+                                {getDivisionShortLabel(item.divisionId, state.divisions)}
+                              </span>
+                            </>
+                          )}
                           <span aria-hidden="true">·</span>
                           <span className="whitespace-nowrap">
                             {formatDateId(item.publishedAt.slice(0, 10))}

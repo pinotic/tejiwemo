@@ -4714,13 +4714,13 @@ app.post('/api/activities', requirePengurusPermission('tambah_agenda'), (req, re
   }>;
 
   const title = (body.title || '').trim();
-  const divisionId = body.divisionId;
+  const divisionId = (typeof body.divisionId === 'string' ? body.divisionId.trim() : '').slice(0, 60);
   const date = (body.date || '').trim();
   const time = (body.time || '').trim();
   const location = (body.location || '').trim();
   const summary = (body.summary || '').trim();
 
-  if (!title || !isValidDivision(divisionId) || !date || !location || !summary) {
+  if (!title || !divisionId || !date || !location || !summary) {
     res.status(400).json({ error: 'Mohon lengkapi judul, divisi, tanggal, lokasi, dan ringkasan kegiatan.' });
     return;
   }
@@ -4769,11 +4769,11 @@ app.post('/api/agenda', requirePengurusPermission('tambah_agenda'), async (req, 
 
   const title = (body.title || '').trim();
   const date = (body.date || '').trim();
-  const divisionId = body.divisionId;
+  const divisionId = (typeof body.divisionId === 'string' ? body.divisionId.trim() : '').slice(0, 60);
   const location = (body.location || '').trim();
 
-  if (!title || !date || !isValidDivision(divisionId) || !location) {
-    res.status(400).json({ error: 'Mohon lengkapi judul, tanggal, divisi, dan lokasi agenda.' });
+  if (!title || !date || !divisionId || !location) {
+    res.status(400).json({ error: 'Mohon lengkapi judul, tanggal, divisi penyelenggara, dan lokasi agenda.' });
     return;
   }
 
@@ -4902,11 +4902,13 @@ app.patch('/api/agenda/:id', requirePengurusPermission('tambah_agenda'), (req, r
 
   const title = (body.title ?? existing.title).trim();
   const date = (body.date ?? existing.date).trim();
-  const divisionId = body.divisionId ?? existing.divisionId;
+  const divisionId = (
+    typeof body.divisionId === 'string' ? body.divisionId.trim() : existing.divisionId
+  ).slice(0, 60);
   const location = (body.location ?? existing.location).trim();
 
-  if (!title || !date || !isValidDivision(divisionId) || !location) {
-    res.status(400).json({ error: 'Mohon lengkapi judul, tanggal, divisi, dan lokasi agenda.' });
+  if (!title || !date || !divisionId || !location) {
+    res.status(400).json({ error: 'Mohon lengkapi judul, tanggal, divisi penyelenggara, dan lokasi agenda.' });
     return;
   }
 
@@ -5079,6 +5081,7 @@ app.post('/api/news', requirePengurusPermission('buat_berita'), (req, res) => {
   const body = req.body as Partial<{
     title: string;
     category: string;
+    divisionId: string;
     summary: string;
     content: string;
     author: string;
@@ -5088,6 +5091,8 @@ app.post('/api/news', requirePengurusPermission('buat_berita'), (req, res) => {
   const title = (body.title || '').trim();
   const content = (body.content || '').trim();
   const summary = (body.summary || '').trim();
+  const rawDivision = typeof body.divisionId === 'string' ? body.divisionId.trim().slice(0, 60) : '';
+  const divisionId = rawDivision && rawDivision !== 'umum' ? rawDivision : undefined;
 
   if (!title || !content) {
     res.status(400).json({ error: 'Judul berita dan isi berita wajib diisi.' });
@@ -5106,6 +5111,7 @@ app.post('/api/news', requirePengurusPermission('buat_berita'), (req, res) => {
     id: `news-${Date.now()}`,
     title: title.slice(0, 140),
     category: (body.category || 'Pengumuman').trim().slice(0, 40),
+    divisionId,
     summary: (summary || content.slice(0, 160)).slice(0, 220),
     content: content.slice(0, 2000),
     author: (body.author || 'Pengurus RT 01 / RW 05').trim().slice(0, 80),
@@ -5136,6 +5142,7 @@ app.patch('/api/news/:id', requirePengurusPermission('buat_berita'), (req, res) 
   const body = (req.body || {}) as Partial<{
     title: string;
     category: string;
+    divisionId: string;
     summary: string;
     content: string;
     author: string;
@@ -5157,11 +5164,18 @@ app.patch('/api/news/:id', requirePengurusPermission('buat_berita'), (req, res) 
     return;
   }
 
+  let nextDivisionId = existing.divisionId;
+  if (body.divisionId !== undefined) {
+    const cleaned = typeof body.divisionId === 'string' ? body.divisionId.trim().slice(0, 60) : '';
+    nextDivisionId = cleaned && cleaned !== 'umum' ? cleaned : undefined;
+  }
+
   const summaryInput = body.summary !== undefined ? body.summary.trim() : existing.summary;
   const updated: NewsItem = {
     ...existing,
     title: title.slice(0, 140),
     category: ((body.category ?? existing.category) || 'Pengumuman').trim().slice(0, 40),
+    divisionId: nextDivisionId,
     summary: (summaryInput || content.slice(0, 160)).slice(0, 220),
     content: content.slice(0, 2000),
     author: ((body.author ?? existing.author) || 'Pengurus RT 01 / RW 05').trim().slice(0, 80),

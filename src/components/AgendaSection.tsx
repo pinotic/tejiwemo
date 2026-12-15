@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { authFetch } from '../lib/auth';
 import {
   formatDateId,
   formatMonthId,
@@ -236,11 +237,52 @@ export function AgendaSection({
   const [startTime, setStartTime] = useState('08:00');
   const [endTime, setEndTime] = useState('10:30');
   const [location, setLocation] = useState('');
-  const [divisionId, setDivisionId] = useState<DivisionId>('kebersihan');
+  const [divisionId, setDivisionId] = useState<DivisionId>(divisions[0]?.id || 'kebersihan');
+  const [customDivisions, setCustomDivisions] = useState<string[]>([]);
+  const [addingDivision, setAddingDivision] = useState(false);
+  const [newDivisionInput, setNewDivisionInput] = useState('');
   const [category, setCategory] = useState('Kegiatan RT');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const filterDivisionOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    divisions.forEach((d) => map.set(d.id, d.shortName));
+    agenda.forEach((a) => {
+      const trimmed = (a.divisionId || '').trim();
+      if (trimmed && !map.has(trimmed)) {
+        map.set(trimmed, getDivisionShortLabel(trimmed, divisions));
+      }
+    });
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [divisions, agenda]);
+
+  const modalDivisionOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    filterDivisionOptions.forEach((o) => map.set(o.id, o.label));
+    const pushCustom = (raw: string | undefined) => {
+      const trimmed = (raw || '').trim();
+      if (trimmed && !map.has(trimmed)) {
+        map.set(trimmed, getDivisionShortLabel(trimmed, divisions));
+      }
+    };
+    customDivisions.forEach(pushCustom);
+    pushCustom(divisionId);
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [filterDivisionOptions, customDivisions, divisionId, divisions]);
+
+  const applyCustomDivision = (rawValue: string): string | null => {
+    const cleaned = rawValue.trim().slice(0, 60);
+    if (!cleaned) return null;
+    setCustomDivisions((prev) =>
+      prev.some((d) => d.toLowerCase() === cleaned.toLowerCase()) ? prev : [...prev, cleaned]
+    );
+    setDivisionId(cleaned);
+    setNewDivisionInput('');
+    setAddingDivision(false);
+    return cleaned;
+  };
 
   const filteredAgenda = useMemo(() => {
     const list = agenda.filter(
@@ -346,7 +388,12 @@ export function AgendaSection({
     setFormError(null);
     setSubmitting(true);
     try {
-      const res = await fetch('/api/agenda', {
+      const resolvedDivision =
+        (addingDivision && applyCustomDivision(newDivisionInput)) ||
+        divisionId.trim() ||
+        divisions[0]?.id ||
+        'Pengurus RT';
+      const res = await authFetch('/api/agenda', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -355,7 +402,7 @@ export function AgendaSection({
           startTime,
           endTime,
           location,
-          divisionId,
+          divisionId: resolvedDivision,
           category,
           description,
         }),
@@ -368,6 +415,8 @@ export function AgendaSection({
       setTitle('');
       setLocation('');
       setDescription('');
+      setAddingDivision(false);
+      setNewDivisionInput('');
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Terjadi kesalahan');
     } finally {
@@ -440,7 +489,7 @@ export function AgendaSection({
         >
           Semua Divisi
         </button>
-        {divisions.map((div) => (
+        {filterDivisionOptions.map((div) => (
           <button
             key={div.id}
             type="button"
@@ -451,7 +500,7 @@ export function AgendaSection({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {div.shortName}
+            {div.label}
           </button>
         ))}
       </div>
@@ -807,22 +856,68 @@ export function AgendaSection({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Divisi
-                  </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Divisi Penyelenggara
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingDivision((prev) => !prev);
+                        setNewDivisionInput('');
+                      }}
+                      className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+                    >
+                      {addingDivision ? 'Batal' : '+ Tulis Sendiri'}
+                    </button>
+                  </div>
                   <select
-                    value={divisionId}
-                    onChange={(e) => setDivisionId(e.target.value as DivisionId)}
+                    value={addingDivision ? '__custom__' : divisionId}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') {
+                        setAddingDivision(true);
+                      } else {
+                        setAddingDivision(false);
+                        setDivisionId(e.target.value as DivisionId);
+                      }
+                    }}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                   >
-                    {divisions.map((div) => (
+                    {modalDivisionOptions.map((div) => (
                       <option key={div.id} value={div.id}>
-                        {div.shortName}
+                        {div.label}
                       </option>
                     ))}
+                    <option value="__custom__">+ Tulis Divisi Sendiri...</option>
                   </select>
+                  {addingDivision && (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={newDivisionInput}
+                        onChange={(e) => setNewDivisionInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            applyCustomDivision(newDivisionInput);
+                          }
+                        }}
+                        placeholder="Contoh: PKK / Panitia 17an"
+                        className="min-w-0 flex-1 px-2.5 py-1.5 text-xs border border-emerald-300 rounded-lg bg-emerald-50/40 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => applyCustomDivision(newDivisionInput)}
+                        disabled={!newDivisionInput.trim()}
+                        className="px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-40 rounded-lg whitespace-nowrap shrink-0"
+                      >
+                        Pakai
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">

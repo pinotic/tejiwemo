@@ -151,6 +151,7 @@ export interface NewsItem {
   id: string;
   title: string;
   category: string;
+  divisionId?: DivisionId;
   summary: string;
   content: string;
   author: string;

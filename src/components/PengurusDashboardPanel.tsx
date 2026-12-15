@@ -209,6 +209,9 @@ export function PengurusDashboardPanel({
   const [agdEnd, setAgdEnd] = useState('10:00');
   const [agdLocation, setAgdLocation] = useState('');
   const [agdDivision, setAgdDivision] = useState<DivisionId>(divisions[0]?.id || 'kebersihan');
+  const [customAgdDivisions, setCustomAgdDivisions] = useState<string[]>([]);
+  const [addingAgdDivision, setAddingAgdDivision] = useState(false);
+  const [newAgdDivisionInput, setNewAgdDivisionInput] = useState('');
   const [agdCategory, setAgdCategory] = useState('Kegiatan RT');
   const [agdDesc, setAgdDesc] = useState('');
   const [agdSubmitting, setAgdSubmitting] = useState(false);
@@ -223,6 +226,10 @@ export function PengurusDashboardPanel({
   const [customNewsCategories, setCustomNewsCategories] = useState<string[]>([]);
   const [addingNewsCategory, setAddingNewsCategory] = useState(false);
   const [newNewsCategoryInput, setNewNewsCategoryInput] = useState('');
+  const [newsDivision, setNewsDivision] = useState<DivisionId>('');
+  const [customNewsDivisions, setCustomNewsDivisions] = useState<string[]>([]);
+  const [addingNewsDivision, setAddingNewsDivision] = useState(false);
+  const [newNewsDivisionInput, setNewNewsDivisionInput] = useState('');
   const [newsAuthor, setNewsAuthor] = useState(authUser.displayName || 'Pengurus RT 01 / RW 05');
   const [newsImageUrl, setNewsImageUrl] = useState('');
   const [newsImageSizeKb, setNewsImageSizeKb] = useState<number | null>(null);
@@ -251,6 +258,34 @@ export function PengurusDashboardPanel({
     pushCategory(newsCategory);
     return list;
   }, [news, customNewsCategories, newsCategory]);
+
+  const availableAgdDivisions = useMemo(() => {
+    const map = new Map<string, string>();
+    divisions.forEach((d) => map.set(d.id, d.shortName));
+    const pushCustom = (raw: string | undefined) => {
+      const trimmed = (raw || '').trim();
+      if (!trimmed || map.has(trimmed)) return;
+      map.set(trimmed, getDivisionShortLabel(trimmed, divisions));
+    };
+    agenda.forEach((a) => pushCustom(a.divisionId));
+    customAgdDivisions.forEach(pushCustom);
+    pushCustom(agdDivision);
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [divisions, agenda, customAgdDivisions, agdDivision]);
+
+  const availableNewsDivisions = useMemo(() => {
+    const map = new Map<string, string>();
+    divisions.forEach((d) => map.set(d.id, d.shortName));
+    const pushCustom = (raw: string | undefined) => {
+      const trimmed = (raw || '').trim();
+      if (!trimmed || trimmed === 'umum' || map.has(trimmed)) return;
+      map.set(trimmed, getDivisionShortLabel(trimmed, divisions));
+    };
+    news.forEach((n) => pushCustom(n.divisionId));
+    customNewsDivisions.forEach(pushCustom);
+    pushCustom(newsDivision);
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [divisions, news, customNewsDivisions, newsDivision]);
 
   // Kelola Usulan states (Add, Edit, Status Update, Delete)
   const [propFormMode, setPropFormMode] = useState<'create' | 'edit'>('create');
@@ -331,9 +366,7 @@ export function PengurusDashboardPanel({
     ? repDivision
     : divisions[0]?.id || '';
 
-  const effectiveAgdDivision = divisions.some((d) => d.id === agdDivision)
-    ? agdDivision
-    : divisions[0]?.id || '';
+  const effectiveAgdDivision = agdDivision.trim() || divisions[0]?.id || 'Pengurus RT';
 
   const effectivePropDivision = divisions.some((d) => d.id === propDivision)
     ? propDivision
@@ -711,8 +744,22 @@ export function PengurusDashboardPanel({
     setAgdStart('08:00');
     setAgdEnd('10:00');
     setAgdLocation('');
+    setAddingAgdDivision(false);
+    setNewAgdDivisionInput('');
     setAgdCategory('Kegiatan RT');
     setAgdDesc('');
+  };
+
+  const applyCustomAgdDivision = (rawValue: string): string | null => {
+    const cleaned = rawValue.trim().slice(0, 60);
+    if (!cleaned) return null;
+    setCustomAgdDivisions((prev) =>
+      prev.some((d) => d.toLowerCase() === cleaned.toLowerCase()) ? prev : [...prev, cleaned]
+    );
+    setAgdDivision(cleaned);
+    setNewAgdDivisionInput('');
+    setAddingAgdDivision(false);
+    return cleaned;
   };
 
   const startEditAgenda = (item: AgendaItem) => {
@@ -723,6 +770,8 @@ export function PengurusDashboardPanel({
     setAgdEnd(item.endTime);
     setAgdLocation(item.location);
     setAgdDivision(item.divisionId);
+    setAddingAgdDivision(false);
+    setNewAgdDivisionInput('');
     setAgdCategory(item.category);
     setAgdDesc(item.description);
     setAgdFeedback(null);
@@ -733,6 +782,9 @@ export function PengurusDashboardPanel({
     setAgdFeedback(null);
     setAgdSubmitting(true);
     try {
+      const resolvedDivision =
+        (addingAgdDivision && applyCustomAgdDivision(newAgdDivisionInput)) ||
+        effectiveAgdDivision;
       const isEdit = Boolean(editingAgdId);
       const url = isEdit ? `/api/agenda/${editingAgdId}` : '/api/agenda';
       const method = isEdit ? 'PATCH' : 'POST';
@@ -745,7 +797,7 @@ export function PengurusDashboardPanel({
           startTime: agdStart,
           endTime: agdEnd,
           location: agdLocation,
-          divisionId: effectiveAgdDivision,
+          divisionId: resolvedDivision,
           category: agdCategory,
           description: agdDesc,
         }),
@@ -819,6 +871,9 @@ export function PengurusDashboardPanel({
     setNewsCategory('Pengumuman');
     setAddingNewsCategory(false);
     setNewNewsCategoryInput('');
+    setNewsDivision('');
+    setAddingNewsDivision(false);
+    setNewNewsDivisionInput('');
     setNewsAuthor(authUser.displayName || 'Pengurus RT 01 / RW 05');
     setNewsImageUrl('');
     setNewsImageSizeKb(null);
@@ -832,6 +887,9 @@ export function PengurusDashboardPanel({
     setNewsCategory(item.category);
     setAddingNewsCategory(false);
     setNewNewsCategoryInput('');
+    setNewsDivision(item.divisionId || '');
+    setAddingNewsDivision(false);
+    setNewNewsDivisionInput('');
     setNewsAuthor(item.author);
     setNewsImageUrl(item.imageUrl || '');
     setNewsImageSizeKb(null);
@@ -849,6 +907,18 @@ export function PengurusDashboardPanel({
     setNewsCategory(cleaned);
     setNewNewsCategoryInput('');
     setAddingNewsCategory(false);
+    return cleaned;
+  };
+
+  const applyCustomNewsDivision = (rawValue: string): string | null => {
+    const cleaned = rawValue.trim().slice(0, 60);
+    if (!cleaned) return null;
+    setCustomNewsDivisions((prev) =>
+      prev.some((d) => d.toLowerCase() === cleaned.toLowerCase()) ? prev : [...prev, cleaned]
+    );
+    setNewsDivision(cleaned);
+    setNewNewsDivisionInput('');
+    setAddingNewsDivision(false);
     return cleaned;
   };
 
@@ -879,6 +949,8 @@ export function PengurusDashboardPanel({
     try {
       const resolvedCategory =
         (addingNewsCategory && applyCustomNewsCategory(newNewsCategoryInput)) || newsCategory;
+      const resolvedDivision =
+        (addingNewsDivision && applyCustomNewsDivision(newNewsDivisionInput)) || newsDivision;
       const isEdit = Boolean(editingNewsId);
       const url = isEdit ? `/api/news/${editingNewsId}` : '/api/news';
       const method = isEdit ? 'PATCH' : 'POST';
@@ -888,6 +960,7 @@ export function PengurusDashboardPanel({
         body: JSON.stringify({
           title: newsTitle,
           category: resolvedCategory,
+          divisionId: resolvedDivision,
           author: newsAuthor,
           imageUrl: newsImageUrl,
           summary: newsSummary,
@@ -2218,21 +2291,67 @@ export function PengurusDashboardPanel({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Divisi Penyelenggara
-                </label>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Divisi Penyelenggara
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingAgdDivision((prev) => !prev);
+                      setNewAgdDivisionInput('');
+                    }}
+                    className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+                  >
+                    {addingAgdDivision ? 'Batal' : '+ Tulis Sendiri'}
+                  </button>
+                </div>
                 <select
-                  value={effectiveAgdDivision}
-                  onChange={(e) => setAgdDivision(e.target.value)}
+                  value={addingAgdDivision ? '__custom__' : effectiveAgdDivision}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') {
+                      setAddingAgdDivision(true);
+                    } else {
+                      setAddingAgdDivision(false);
+                      setAgdDivision(e.target.value);
+                    }
+                  }}
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 >
-                  {divisions.map((div) => (
-                    <option key={div.id} value={div.id}>
-                      {div.shortName}
+                  {availableAgdDivisions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
                     </option>
                   ))}
+                  <option value="__custom__">+ Tulis Divisi Sendiri...</option>
                 </select>
+                {addingAgdDivision && (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={newAgdDivisionInput}
+                      onChange={(e) => setNewAgdDivisionInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          applyCustomAgdDivision(newAgdDivisionInput);
+                        }
+                      }}
+                      placeholder="Contoh: PKK / Panitia 17an"
+                      className="min-w-0 flex-1 px-2.5 py-1.5 text-xs border border-emerald-300 rounded-lg bg-emerald-50/40 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => applyCustomAgdDivision(newAgdDivisionInput)}
+                      disabled={!newAgdDivisionInput.trim()}
+                      className="px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-40 rounded-lg whitespace-nowrap shrink-0"
+                    >
+                      Pakai
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -2322,7 +2441,7 @@ export function PengurusDashboardPanel({
             <div className="flex justify-end">
               <button
                 type="submit"
-                disabled={agdSubmitting || divisions.length === 0}
+                disabled={agdSubmitting}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 rounded-lg transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2601,17 +2720,81 @@ export function PengurusDashboardPanel({
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Penulis / Pengirim
-                </label>
-                <input
-                  type="text"
-                  value={newsAuthor}
-                  onChange={(e) => setNewsAuthor(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Divisi Penyelenggara
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingNewsDivision((prev) => !prev);
+                      setNewNewsDivisionInput('');
+                    }}
+                    className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+                  >
+                    {addingNewsDivision ? 'Batal' : '+ Tulis Sendiri'}
+                  </button>
+                </div>
+                <select
+                  value={addingNewsDivision ? '__custom__' : newsDivision}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') {
+                      setAddingNewsDivision(true);
+                    } else {
+                      setAddingNewsDivision(false);
+                      setNewsDivision(e.target.value);
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                >
+                  <option value="">Umum / Pengurus RT</option>
+                  {availableNewsDivisions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                  <option value="__custom__">+ Tulis Divisi Sendiri...</option>
+                </select>
+                {addingNewsDivision && (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={newNewsDivisionInput}
+                      onChange={(e) => setNewNewsDivisionInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          applyCustomNewsDivision(newNewsDivisionInput);
+                        }
+                      }}
+                      placeholder="Contoh: PKK / Karang Taruna / Panitia"
+                      className="min-w-0 flex-1 px-2.5 py-1.5 text-xs border border-emerald-300 rounded-lg bg-emerald-50/40 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => applyCustomNewsDivision(newNewsDivisionInput)}
+                      disabled={!newNewsDivisionInput.trim()}
+                      className="px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-40 rounded-lg whitespace-nowrap shrink-0"
+                    >
+                      Pakai
+                    </button>
+                  </div>
+                )}
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Penulis / Pengirim
+              </label>
+              <input
+                type="text"
+                value={newsAuthor}
+                onChange={(e) => setNewsAuthor(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              />
             </div>
 
             <div className="space-y-2">
@@ -2761,8 +2944,11 @@ export function PengurusDashboardPanel({
                           {item.title}
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">
-                          {item.category} · {formatDateId(item.publishedAt.slice(0, 10))} ·{' '}
-                          {item.author}
+                          {item.category}
+                          {item.divisionId && item.divisionId !== 'umum'
+                            ? ` · ${getDivisionShortLabel(item.divisionId, divisions)}`
+                            : ''}{' '}
+                          · {formatDateId(item.publishedAt.slice(0, 10))} · {item.author}
                         </div>
                       </div>
                     </div>

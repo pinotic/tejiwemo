@@ -514,6 +514,7 @@ export default function App() {
             {activeTab === 'berita' && (
               <BeritaSection
                 news={state.news}
+                divisions={state.divisions}
                 role="warga"
                 regionCode={state.siteSettings.regionCode}
                 locationName={state.siteSettings.locationName}
