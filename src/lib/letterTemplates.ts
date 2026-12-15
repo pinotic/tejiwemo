@@ -168,6 +168,7 @@ export function createDefaultLetterSettings(): LetterSettings {
       line2: 'KELURAHAN DINOYO KEC. LOWOKWARU',
       line3: 'KOTA MALANG',
       motto: 'MOTTO : Gotong Royong, Kekeluargaan, dan Kebersamaan',
+      bottomMarginMm: 4,
     },
     regionTag: 'RT.01/RW.05',
     cityName: 'Malang',

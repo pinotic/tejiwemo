@@ -103,9 +103,13 @@ function KopSuratHeader({ kop }: { kop: LetterKopSettings }) {
   const hasLeft = Boolean(kop.logoLeftUrl?.trim());
   const hasRight = Boolean(kop.logoRightUrl?.trim());
   const hasAnyLogo = hasLeft || hasRight;
+  const bottomGapMm =
+    typeof kop.bottomMarginMm === 'number' && Number.isFinite(kop.bottomMarginMm)
+      ? Math.max(0, Math.min(25, Math.round(kop.bottomMarginMm)))
+      : 4;
 
   return (
-    <div className="mb-4">
+    <div style={{ marginBottom: `${bottomGapMm}mm` }}>
       <div className="flex items-center gap-3 pb-2 border-b-[3px] border-double border-slate-900">
         {hasAnyLogo && (
           <div className="w-[18mm] h-[18mm] flex items-center justify-center shrink-0">

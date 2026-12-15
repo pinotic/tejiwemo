@@ -316,6 +316,11 @@ async function drawKopSurat(
   doc.line(marginX, y + 1.2, pageWidth - marginX, y + 1.2);
   y += 3;
 
+  const bottomGapMm =
+    typeof kop.bottomMarginMm === 'number' && Number.isFinite(kop.bottomMarginMm)
+      ? Math.max(0, Math.min(25, Math.round(kop.bottomMarginMm)))
+      : 4;
+
   // Light blue motto box
   if (kop.motto.trim()) {
     doc.setFillColor(219, 234, 254); // blue-100
@@ -327,9 +332,9 @@ async function drawKopSurat(
     doc.setTextColor(30, 58, 138); // blue-900
     doc.text(kop.motto.trim(), centerX, y + 4.7, { align: 'center' });
     doc.setTextColor(15, 23, 42);
-    y += 11;
+    y += 7 + bottomGapMm + 3;
   } else {
-    y += 4;
+    y += bottomGapMm + 3;
   }
 
   return y;

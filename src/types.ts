@@ -403,6 +403,7 @@ export interface LetterKopSettings {
   line2: string;
   line3: string;
   motto: string;
+  bottomMarginMm?: number;
 }
 
 export interface LetterSettings {

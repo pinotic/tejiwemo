@@ -2077,6 +2077,10 @@ function normalizeLetterSettings(raw: unknown): LetterSettings {
         typeof rawKop.motto === 'string'
           ? rawKop.motto.trim().slice(0, 200)
           : def.kop.motto,
+      bottomMarginMm:
+        typeof rawKop.bottomMarginMm === 'number' && Number.isFinite(rawKop.bottomMarginMm)
+          ? Math.max(0, Math.min(25, Math.round(rawKop.bottomMarginMm)))
+          : def.kop.bottomMarginMm,
     },
     regionTag:
       typeof obj.regionTag === 'string' && obj.regionTag.trim()
