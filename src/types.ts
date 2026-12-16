@@ -393,7 +393,7 @@ export type SignatureMode = 'manual' | 'digital';
 export interface OverlayPlacement {
   offsetX: number; // in mm relative to default anchor (-60..60)
   offsetY: number; // in mm relative to default anchor (-40..40)
-  scale: number; // percentage (40..180)
+  scale: number; // percentage (40..300)
 }
 
 export interface LetterKopSettings {

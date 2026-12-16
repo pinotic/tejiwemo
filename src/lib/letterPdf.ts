@@ -351,7 +351,7 @@ async function drawImageOverlay(
 ): Promise<void> {
   const img = await loadImageSafe(src);
   if (!img) return;
-  const scaleFactor = Math.max(0.4, Math.min(1.8, (placement.scale || 100) / 100));
+  const scaleFactor = Math.max(0.4, Math.min(3, (placement.scale || 100) / 100));
   const maxW = baseMaxW * scaleFactor;
   const maxH = baseMaxH * scaleFactor;
   let drawW = maxW;
@@ -360,8 +360,9 @@ async function drawImageOverlay(
     drawH = maxH;
     drawW = drawH * img.aspectRatio;
   }
+  const anchorCenterY = anchorTopY + baseMaxH / 2;
   const x = anchorCenterX - drawW / 2 + (placement.offsetX || 0);
-  const y = anchorTopY + (placement.offsetY || 0);
+  const y = anchorCenterY - drawH / 2 + (placement.offsetY || 0);
   doc.addImage(img.dataUrl, 'PNG', x, y, drawW, drawH);
 }
 

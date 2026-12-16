@@ -160,7 +160,7 @@ function KopSuratHeader({ kop }: { kop: LetterKopSettings }) {
 }
 
 function overlayStyle(placement: OverlayPlacement): React.CSSProperties {
-  const scale = Math.max(0.4, Math.min(1.8, (placement.scale || 100) / 100));
+  const scale = Math.max(0.4, Math.min(3, (placement.scale || 100) / 100));
   return {
     transform: `translate(${placement.offsetX || 0}mm, ${placement.offsetY || 0}mm) scale(${scale})`,
     transformOrigin: 'center center',

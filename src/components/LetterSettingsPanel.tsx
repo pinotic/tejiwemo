@@ -135,7 +135,7 @@ function PlacementControls({
           <input
             type="range"
             min={40}
-            max={170}
+            max={300}
             step={5}
             value={placement.scale}
             onChange={(e) =>

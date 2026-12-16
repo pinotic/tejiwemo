@@ -2030,7 +2030,7 @@ function clampOverlayPlacement(
       : fallback.offsetY;
   const scale =
     typeof obj.scale === 'number' && Number.isFinite(obj.scale)
-      ? Math.max(40, Math.min(180, obj.scale))
+      ? Math.max(40, Math.min(300, obj.scale))
       : fallback.scale;
   return { offsetX, offsetY, scale };
 }
