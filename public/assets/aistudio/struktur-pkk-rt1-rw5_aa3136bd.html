@@ -30,10 +30,12 @@ header p{margin:6px 0 0;font-style:italic;color:var(--g)}
 .vline,.vdash{width:2px;height:36px;flex:none}
 .vline{background:var(--line)}
 .vdash{background:repeating-linear-gradient(to bottom,var(--line) 0 6px,transparent 6px 10px);background-size:2px 10px}
-.hline{height:2px;width:34px;background:var(--line);flex:none}
-.core{display:flex;align-items:center;justify-content:center;width:100%}
-.core .card{flex:0 1 230px}
-.core .ketua{flex-basis:240px;border-width:2px}
+.ketua{width:100%;max-width:240px;border-width:2px}
+.wakil{width:100%;max-width:230px}
+.sekben{position:relative;width:100%;max-width:560px;display:grid;grid-template-columns:repeat(2,1fr);gap:56px;margin-top:22px}
+.sekben::before{content:"";position:absolute;top:-22px;left:calc((100% - 56px)/4);right:calc((100% - 56px)/4);border-top:2px solid var(--line)}
+.sekben::after{content:"";position:absolute;top:-22px;bottom:0;left:calc(50% - 1px);width:2px;background:var(--line)}
+.sekben .card::before{content:"";position:absolute;top:-24px;left:50%;height:24px;border-left:2px solid var(--line)}
 .group{width:100%;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}
 .group h2{margin:0 0 12px;font-size:16px;color:var(--g-d)}
 .seksi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
@@ -54,7 +56,8 @@ button:hover{background:var(--g-l)}
 .play .vline{transform-origin:top;animation:growY .4s ease both;animation-delay:calc(var(--i)*110ms)}
 .play .vdash{transform-origin:top;animation:growY .4s ease both,flow 1s linear infinite;animation-delay:calc(var(--i)*110ms),0s}
 .play .hline{animation:growX .4s ease both;animation-delay:calc(var(--i)*110ms)}
-.play .kel::before,.play .kel .card::before{animation:fade .6s ease both;animation-delay:1.7s}
+.play .sekben::before,.play .sekben::after,.play .sekben .card::before{animation:fade .4s ease both;animation-delay:.6s}
+.play .kel::before,.play .kel .card::before{animation:fade .6s ease both;animation-delay:1.8s}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 @keyframes growY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 @keyframes growX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -67,11 +70,9 @@ button:hover{background:var(--g-l)}
   .kel{grid-template-columns:1fr;margin-top:0}
   .kel::before,.kel .card::before{display:none}
   .kel .card{margin-top:12px}
-  .core{flex-direction:column}
-  .core .card{width:100%;max-width:300px;flex-basis:auto}
-  .core .ketua{order:1}.core .sekr{order:2}.core .bend{order:3}
-  .core .hline{display:none}
-  .core .sekr{margin-top:12px}.core .bend{margin-top:12px}
+  .ketua,.wakil{max-width:300px}
+  .sekben{grid-template-columns:1fr;max-width:300px;gap:12px;margin-top:0}
+  .sekben::before,.sekben::after,.sekben .card::before{display:none}
 }
 @media (max-width:480px){.seksi{grid-template-columns:1fr}}
 </style>
@@ -92,47 +93,47 @@ button:hover{background:var(--g-l)}
     </div>
     <div class="vdash" style="--i:1"></div>
 
-    <div class="core">
-      <div class="card teal sekr" style="--i:3"><span class="role">Sekretaris</span><span class="name">Bu Sumiati Sidiq</span></div>
-      <div class="hline" style="--i:3"></div>
-      <div class="card teal ketua" style="--i:2"><span class="role">Ketua</span><span class="name">Bu Nanik Alwi</span></div>
-      <div class="hline" style="--i:3"></div>
-      <div class="card teal bend" style="--i:3"><span class="role">Bendahara</span><span class="name">Bu Aliyana Rizal</span></div>
+    <div class="card teal ketua" style="--i:2"><span class="role">Ketua</span><span class="name">Bu Nanik Alwi</span></div>
+    <div class="vline" style="--i:3"></div>
+
+    <div class="card teal wakil" style="--i:4"><span class="role">Wakil Ketua</span><span class="name">Bu Azizah Mega</span></div>
+    <div class="vline" style="--i:5"></div>
+
+    <div class="sekben">
+      <div class="card teal sekr" style="--i:6"><span class="role">Sekretaris</span><span class="name">Bu Sumiati Sidiq</span></div>
+      <div class="card teal bend" style="--i:6"><span class="role">Bendahara</span><span class="name">Bu Aliyana Rizal</span></div>
     </div>
-    <div class="vline" style="--i:4"></div>
+    <div class="vline" style="--i:7"></div>
 
-    <div class="card teal" style="--i:5;min-width:230px"><span class="role">Wakil Ketua</span><span class="name">Bu Azizah Mega</span></div>
-    <div class="vline" style="--i:6"></div>
-
-    <div class="group" style="--i:7">
+    <div class="group" style="--i:8">
       <h2>Seksi-seksi</h2>
       <div class="seksi">
-        <div class="card purple" style="--i:8"><span class="role">Sie Arisan Wajib</span><span class="name">Bu Astunik Abdurrahman</span></div>
-        <div class="card purple" style="--i:9"><span class="role">Sie Arisan Beras</span><span class="name">Bu Srikah Teguh</span></div>
-        <div class="card purple" style="--i:10"><span class="role">Sie Arisan Gula</span><span class="name">Bu Asriyah Joko</span></div>
-        <div class="card purple" style="--i:11"><span class="role">Sie Sosial</span><span class="name">Bu Evi Yuyun</span></div>
-        <div class="card purple" style="--i:12"><span class="role">Sie Tumpeng Pungkur</span><span class="name">Wahyu Wijayanti</span></div>
-        <div class="card purple" style="--i:13"><span class="role">Sie Agustusan Karnaval</span><span class="name">Bu Keni Udin</span></div>
+        <div class="card purple" style="--i:9"><span class="role">Sie Arisan Wajib</span><span class="name">Bu Astunik Abdurrahman</span></div>
+        <div class="card purple" style="--i:10"><span class="role">Sie Arisan Beras</span><span class="name">Bu Srikah Teguh</span></div>
+        <div class="card purple" style="--i:11"><span class="role">Sie Arisan Gula</span><span class="name">Bu Asriyah Joko</span></div>
+        <div class="card purple" style="--i:12"><span class="role">Sie Sosial</span><span class="name">Bu Evi Yuyun</span></div>
+        <div class="card purple" style="--i:13"><span class="role">Sie Tumpeng Pungkur</span><span class="name">Wahyu Wijayanti</span></div>
+        <div class="card purple" style="--i:14"><span class="role">Sie Agustusan Karnaval</span><span class="name">Bu Keni Udin</span></div>
       </div>
     </div>
-    <div class="vdash" style="--i:14"></div>
+    <div class="vdash" style="--i:15"></div>
 
     <div class="kel">
-      <div class="card gray" style="--i:15">
+      <div class="card gray" style="--i:16">
         <span class="role">Ketua Dawis</span>
         <ol><li>Bu Sih Wage</li><li>Bu Puji Efriyati</li><li>Bu Diyah Arofah</li><li>Bu Suwatin Agus</li></ol>
       </div>
-      <div class="card gray" style="--i:16">
+      <div class="card gray" style="--i:17">
         <span class="role">Sosial Keagamaan</span>
         <ol><li>Bu Firdausiah</li><li>Bu Sih Wage</li><li>Bu Ines Fadhol</li><li>Bu Supiani</li><li>Bu Diyah Arofah</li><li>Bu Ita Syukur</li><li>Bu Nur Edy</li></ol>
       </div>
-      <div class="card gray" style="--i:17">
+      <div class="card gray" style="--i:18">
         <span class="role">Sosial Kemasyarakatan</span>
         <ol><li>Bu Asriyah Joko</li><li>Bu Keni Udin</li><li>Bu Wahyu</li><li>Bu Lia Rio</li><li>Bu Wuri Ari</li><li>Bu Janah Bagio</li><li>Bu Puji Efriyati</li><li>Bu Ida Iwan</li><li>Bu Solihah</li><li>Bu Atta Imam</li><li>Bu Aisyah</li></ol>
       </div>
     </div>
 
-    <div class="legend" style="--i:18">
+    <div class="legend" style="--i:19">
       <span><i></i>Garis komando</span>
       <span><i class="d"></i>Garis koordinasi / konsultasi</span>
     </div>
