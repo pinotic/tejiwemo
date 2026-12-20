@@ -4991,7 +4991,11 @@ app.get(
     }
 
     res.setHeader('Access-Control-Allow-Origin', '*');
-    const rawImg = (item.imageUrl || '').trim();
+    const rawImg = (
+      item.imageUrl ||
+      (Array.isArray(item.images) ? item.images[0] : '') ||
+      ''
+    ).trim();
     const dataMatch =
       /^data:(image\/[a-z0-9.+-]+)(?:;[^,]*)?;base64,([A-Za-z0-9+/=\s]+)$/i.exec(
         rawImg
@@ -5081,6 +5085,31 @@ app.get(
   }
 );
 
+const MAX_NEWS_IMAGES = 6;
+
+function stripServerNewsImageTokens(text: string): string {
+  return (text || '')
+    .replace(/\[(?:FOTO|GAMBAR)\s+\d+\]/gi, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function sanitizeNewsImagesList(rawList: unknown): { ok: true; images: string[] } | { ok: false } {
+  if (!Array.isArray(rawList)) return { ok: false };
+  const result: string[] = [];
+  for (const entry of rawList) {
+    if (typeof entry !== 'string') continue;
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const sanitized = sanitizeImageInput(trimmed);
+    if (!sanitized) return { ok: false };
+    result.push(sanitized);
+    if (result.length >= MAX_NEWS_IMAGES) break;
+  }
+  return { ok: true, images: result };
+}
+
 app.post('/api/news', requirePengurusPermission('buat_berita'), (req, res) => {
   const body = req.body as Partial<{
     title: string;
@@ -5090,6 +5119,7 @@ app.post('/api/news', requirePengurusPermission('buat_berita'), (req, res) => {
     content: string;
     author: string;
     imageUrl: string;
+    images: string[];
   }>;
 
   const title = (body.title || '').trim();
@@ -5103,24 +5133,37 @@ app.post('/api/news', requirePengurusPermission('buat_berita'), (req, res) => {
     return;
   }
 
-  const rawImage = (body.imageUrl || '').trim();
-  const imageUrl = rawImage ? sanitizeImageInput(rawImage) : undefined;
-  if (rawImage && !imageUrl) {
-    res.status(400).json({ error: 'Format atau ukuran foto berita tidak valid.' });
-    return;
+  let nextImages: string[] = [];
+  if (Array.isArray(body.images)) {
+    const parsed = sanitizeNewsImagesList(body.images);
+    if (!parsed.ok) {
+      res.status(400).json({ error: 'Format atau ukuran salah satu foto berita tidak valid.' });
+      return;
+    }
+    nextImages = parsed.images;
+  } else {
+    const rawImage = (body.imageUrl || '').trim();
+    const single = rawImage ? sanitizeImageInput(rawImage) : undefined;
+    if (rawImage && !single) {
+      res.status(400).json({ error: 'Format atau ukuran foto berita tidak valid.' });
+      return;
+    }
+    if (single) nextImages = [single];
   }
 
   const now = new Date().toISOString();
+  const cleanSnippet = stripServerNewsImageTokens(content);
   const newsItem: NewsItem = {
     id: `news-${Date.now()}`,
     title: title.slice(0, 140),
     category: (body.category || 'Pengumuman').trim().slice(0, 40),
     divisionId,
-    summary: (summary || content.slice(0, 160)).slice(0, 220),
-    content: content.slice(0, 2000),
+    summary: (summary || cleanSnippet.slice(0, 160)).slice(0, 220),
+    content: content.slice(0, 4000),
     author: (body.author || 'Pengurus RT 01 / RW 05').trim().slice(0, 80),
     publishedAt: now,
-    imageUrl,
+    imageUrl: nextImages[0],
+    images: nextImages.length > 0 ? nextImages : undefined,
   };
 
   state.news = [newsItem, ...state.news];
@@ -5151,6 +5194,7 @@ app.patch('/api/news/:id', requirePengurusPermission('buat_berita'), (req, res) 
     content: string;
     author: string;
     imageUrl: string;
+    images: string[];
   }>;
 
   const title = (body.title ?? existing.title).trim();
@@ -5160,12 +5204,27 @@ app.patch('/api/news/:id', requirePengurusPermission('buat_berita'), (req, res) 
     return;
   }
 
-  const rawImage = body.imageUrl !== undefined ? body.imageUrl.trim() : undefined;
-  const sanitizedImage =
-    rawImage !== undefined ? (rawImage ? sanitizeImageInput(rawImage) : undefined) : existing.imageUrl;
-  if (rawImage && !sanitizedImage) {
-    res.status(400).json({ error: 'Format atau ukuran foto berita tidak valid.' });
-    return;
+  let nextImages: string[] = Array.isArray(existing.images) && existing.images.length > 0
+    ? existing.images.filter(Boolean)
+    : existing.imageUrl
+      ? [existing.imageUrl]
+      : [];
+
+  if (body.images !== undefined) {
+    const parsed = sanitizeNewsImagesList(body.images);
+    if (!parsed.ok) {
+      res.status(400).json({ error: 'Format atau ukuran salah satu foto berita tidak valid.' });
+      return;
+    }
+    nextImages = parsed.images;
+  } else if (body.imageUrl !== undefined) {
+    const rawImage = body.imageUrl.trim();
+    const sanitizedImage = rawImage ? sanitizeImageInput(rawImage) : undefined;
+    if (rawImage && !sanitizedImage) {
+      res.status(400).json({ error: 'Format atau ukuran foto berita tidak valid.' });
+      return;
+    }
+    nextImages = sanitizedImage ? [sanitizedImage] : [];
   }
 
   let nextDivisionId = existing.divisionId;
@@ -5175,15 +5234,17 @@ app.patch('/api/news/:id', requirePengurusPermission('buat_berita'), (req, res) 
   }
 
   const summaryInput = body.summary !== undefined ? body.summary.trim() : existing.summary;
+  const cleanSnippet = stripServerNewsImageTokens(content);
   const updated: NewsItem = {
     ...existing,
     title: title.slice(0, 140),
     category: ((body.category ?? existing.category) || 'Pengumuman').trim().slice(0, 40),
     divisionId: nextDivisionId,
-    summary: (summaryInput || content.slice(0, 160)).slice(0, 220),
-    content: content.slice(0, 2000),
+    summary: (summaryInput || cleanSnippet.slice(0, 160)).slice(0, 220),
+    content: content.slice(0, 4000),
     author: ((body.author ?? existing.author) || 'Pengurus RT 01 / RW 05').trim().slice(0, 80),
-    imageUrl: sanitizedImage,
+    imageUrl: nextImages[0],
+    images: nextImages.length > 0 ? nextImages : undefined,
   };
 
   state.news[idx] = updated;

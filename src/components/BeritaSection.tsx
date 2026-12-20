@@ -1,8 +1,27 @@
-import { Check, Copy, ImageDown, MessageCircle, Newspaper, Plus, Share2, Trash2, Upload, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  ImageDown,
+  Images,
+  MessageCircle,
+  Newspaper,
+  Plus,
+  Share2,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { authFetch } from '../lib/auth';
 import { formatDateId, getDivisionShortLabel } from '../lib/format';
-import { compressImageFile } from '../lib/imageUpload';
+import {
+  getNewsImages,
+  insertTokenAtCursor,
+  parseNewsContentBlocks,
+  remapNewsImageTokens,
+  stripNewsImageTokens,
+} from '../lib/newsImages';
 import {
   buildCleanShareUrl,
   createNewsShareCardFile,
@@ -10,6 +29,7 @@ import {
   triggerDownloadFile,
 } from '../lib/shareCard';
 import type { DivisionId, DivisionInfo, NewsItem, UserRole } from '../types';
+import { NewsImagesEditor } from './NewsImagesEditor';
 
 const DEFAULT_NEWS_CATEGORIES = [
   'Pengumuman',
@@ -62,13 +82,15 @@ export function BeritaSection({
   const [addingDivision, setAddingDivision] = useState(false);
   const [newDivisionInput, setNewDivisionInput] = useState('');
   const [author, setAuthor] = useState('Pengurus RT 01 / RW 05');
-  const [imageUrl, setImageUrl] = useState('');
+  const [images, setImages] = useState<string[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [summary, setSummary] = useState('');
   const [content, setContent] = useState('');
+  const contentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!selectedNewsId) return;
@@ -81,7 +103,36 @@ export function BeritaSection({
   useEffect(() => {
     setCopiedLink(false);
     setShareNote(null);
+    setLightboxIndex(null);
   }, [readingNews?.id]);
+
+  const readingImages = useMemo(() => getNewsImages(readingNews), [readingNews]);
+  const parsedReading = useMemo(
+    () =>
+      readingNews
+        ? parseNewsContentBlocks(readingNews.content, readingImages)
+        : { blocks: [], remainingImageIndexes: [] },
+    [readingNews, readingImages]
+  );
+
+  useEffect(() => {
+    if (lightboxIndex === null || readingImages.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxIndex(null);
+      } else if (e.key === 'ArrowRight') {
+        setLightboxIndex((prev) =>
+          prev === null ? null : (prev + 1) % readingImages.length
+        );
+      } else if (e.key === 'ArrowLeft') {
+        setLightboxIndex((prev) =>
+          prev === null ? null : (prev - 1 + readingImages.length) % readingImages.length
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxIndex, readingImages.length]);
 
   const categories = useMemo(() => {
     const set = new Set<string>(news.map((n) => n.category).filter(Boolean));
@@ -163,20 +214,27 @@ export function BeritaSection({
     return cleaned;
   };
 
-  const handleNewsFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setFormError(null);
-    setUploadingImage(true);
-    try {
-      const { dataUrl } = await compressImageFile(file, 'hero');
-      setImageUrl(dataUrl);
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Gagal memproses foto berita.');
-    } finally {
-      setUploadingImage(false);
+  const handleImagesChange = (
+    nextImages: string[],
+    indexMap?: Map<number, number | null>
+  ) => {
+    setImages(nextImages);
+    if (indexMap) {
+      setContent((prev) => remapNewsImageTokens(prev, indexMap));
     }
+  };
+
+  const handleInsertImageToken = (oneBasedIndex: number) => {
+    const token = `[FOTO ${oneBasedIndex}]`;
+    const textarea = contentTextareaRef.current;
+    const { nextValue, nextCursor } = insertTokenAtCursor(textarea, content, token);
+    setContent(nextValue);
+    window.requestAnimationFrame(() => {
+      if (textarea) {
+        textarea.focus();
+        textarea.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
   };
 
   const handleCreateNews = async (e: React.FormEvent) => {
@@ -196,7 +254,8 @@ export function BeritaSection({
           category: resolvedCategory,
           divisionId: resolvedDivision,
           author,
-          imageUrl,
+          imageUrl: images[0] || '',
+          images,
           summary,
           content,
         }),
@@ -211,7 +270,7 @@ export function BeritaSection({
       setDivisionId('');
       setAddingDivision(false);
       setNewDivisionInput('');
-      setImageUrl('');
+      setImages([]);
       setSummary('');
       setContent('');
     } catch (err) {
@@ -238,7 +297,10 @@ export function BeritaSection({
 
   const buildNewsWhatsAppText = (item: NewsItem) => {
     const shareUrl = buildShareUrl(item);
-    const snippet = (item.summary || item.content || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    const snippet = (item.summary || stripNewsImageTokens(item.content) || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 180);
     const divLabel =
       item.divisionId && item.divisionId !== 'umum'
         ? ` · ${getDivisionShortLabel(item.divisionId, divisions)}`
@@ -419,22 +481,36 @@ export function BeritaSection({
               className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between transition-colors hover:border-slate-300"
             >
               <div>
-                <div className="aspect-[16/9] bg-slate-100 overflow-hidden">
-                  {item.imageUrl ? (
-                    <img
-                      src={item.imageUrl}
-                      alt={item.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-emerald-50 via-slate-50 to-slate-100 p-4 text-center">
-                      <Newspaper className="w-6 h-6 text-emerald-700 mb-1" aria-hidden="true" />
-                      <span className="text-[11px] font-medium text-slate-600">
-                        {item.category}
-                      </span>
-                    </div>
-                  )}
+                <div className="relative aspect-[16/9] bg-slate-100 overflow-hidden">
+                  {(() => {
+                    const cardImgs = getNewsImages(item);
+                    if (cardImgs.length === 0) {
+                      return (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-emerald-50 via-slate-50 to-slate-100 p-4 text-center">
+                          <Newspaper className="w-6 h-6 text-emerald-700 mb-1" aria-hidden="true" />
+                          <span className="text-[11px] font-medium text-slate-600">
+                            {item.category}
+                          </span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <>
+                        <img
+                          src={cardImgs[0]}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        {cardImgs.length > 1 && (
+                          <span className="inline-flex items-center gap-1 absolute bottom-2 right-2 px-2 py-0.5 text-[10px] font-semibold text-white bg-slate-900/75 rounded-md">
+                            <Images className="w-3 h-3" aria-hidden="true" />
+                            <span>{cardImgs.length} Foto</span>
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div className="p-4 sm:p-5">
@@ -522,18 +598,28 @@ export function BeritaSection({
           onClick={closeReader}
         >
           <div
-            className="bg-white border border-slate-200 rounded-xl max-w-xl w-full overflow-hidden max-h-[90vh] flex flex-col"
+            className="bg-white border border-slate-200 rounded-xl max-w-2xl w-full overflow-hidden max-h-[90vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            {readingNews.imageUrl && (
-              <div className="aspect-[16/9] bg-slate-100 overflow-hidden shrink-0">
+            {readingImages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(0)}
+                className="relative aspect-[16/9] bg-slate-100 overflow-hidden shrink-0 group text-left"
+              >
                 <img
-                  src={readingNews.imageUrl}
+                  src={readingImages[0]}
                   alt={readingNews.title}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                 />
-              </div>
+                {readingImages.length > 1 && (
+                  <span className="inline-flex items-center gap-1 absolute bottom-2.5 right-2.5 px-2.5 py-1 text-[11px] font-semibold text-white bg-slate-900/75 rounded-md">
+                    <Images className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>1 / {readingImages.length}</span>
+                  </span>
+                )}
+              </button>
             )}
             <div className="p-6 overflow-y-auto space-y-4">
               <div className="flex items-start justify-between gap-4">
@@ -567,9 +653,70 @@ export function BeritaSection({
                 Ditulis oleh <span className="font-medium text-slate-800">{readingNews.author}</span>
               </div>
 
-              <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                {readingNews.content}
-              </p>
+              <div className="space-y-4">
+                {parsedReading.blocks.map((block, idx) =>
+                  block.type === 'text' ? (
+                    <p
+                      key={`t-${idx}`}
+                      className="text-sm text-slate-700 leading-relaxed whitespace-pre-line"
+                    >
+                      {block.text}
+                    </p>
+                  ) : (
+                    <figure key={`img-${block.index}`} className="space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setLightboxIndex(block.index)}
+                        className="w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 block group"
+                      >
+                        <img
+                          src={block.src}
+                          alt={`Foto ${block.index + 1} - ${readingNews.title}`}
+                          referrerPolicy="no-referrer"
+                          className="w-full max-h-[420px] object-cover transition-transform duration-200 group-hover:scale-[1.01]"
+                        />
+                      </button>
+                      <figcaption className="text-[11px] text-slate-500 text-center">
+                        Foto {block.index + 1} (ketuk untuk memperbesar)
+                      </figcaption>
+                    </figure>
+                  )
+                )}
+              </div>
+
+              {parsedReading.remainingImageIndexes.length > 0 && (
+                <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                  <div className="text-xs font-semibold text-slate-700">
+                    Dokumentasi Foto Lainnya ({parsedReading.remainingImageIndexes.length})
+                  </div>
+                  <div
+                    className={`grid gap-2.5 ${
+                      parsedReading.remainingImageIndexes.length === 1
+                        ? 'grid-cols-1'
+                        : 'grid-cols-2'
+                    }`}
+                  >
+                    {parsedReading.remainingImageIndexes.map((imgIdx) => (
+                      <button
+                        key={`gal-${imgIdx}`}
+                        type="button"
+                        onClick={() => setLightboxIndex(imgIdx)}
+                        className="relative aspect-[4/3] rounded-xl overflow-hidden border border-slate-200 bg-slate-100 group"
+                      >
+                        <img
+                          src={readingImages[imgIdx]}
+                          alt={`Foto ${imgIdx + 1} - ${readingNews.title}`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                        />
+                        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 text-[10px] font-semibold text-white bg-slate-900/70 rounded">
+                          Foto {imgIdx + 1}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Share Options */}
               <div className="pt-4 border-t border-slate-100 space-y-2">
@@ -632,6 +779,70 @@ export function BeritaSection({
         </div>
       )}
 
+      {/* Fullscreen Image Lightbox */}
+      {readingNews && lightboxIndex !== null && readingImages[lightboxIndex] && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pratinjau foto berita"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/90 p-4"
+          onClick={() => setLightboxIndex(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxIndex(null)}
+            aria-label="Tutup foto"
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+
+          {readingImages.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxIndex(
+                    (lightboxIndex - 1 + readingImages.length) % readingImages.length
+                  );
+                }}
+                aria-label="Foto sebelumnya"
+                className="absolute left-3 sm:left-6 p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+              >
+                <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxIndex((lightboxIndex + 1) % readingImages.length);
+                }}
+                aria-label="Foto berikutnya"
+                className="absolute right-3 sm:right-6 p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+              >
+                <ChevronRight className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </>
+          )}
+
+          <div
+            className="max-w-4xl max-h-[85vh] flex flex-col items-center gap-2.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={readingImages[lightboxIndex]}
+              alt={`Foto ${lightboxIndex + 1} - ${readingNews.title}`}
+              referrerPolicy="no-referrer"
+              className="max-w-full max-h-[78vh] object-contain rounded-lg"
+            />
+            <span className="text-xs font-medium text-white/90">
+              Foto {lightboxIndex + 1} dari {readingImages.length}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Create News Modal (shortcut for Pengurus) */}
       {showCreateModal && (
         <div
@@ -683,7 +894,7 @@ export function BeritaSection({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <label className="block text-xs font-medium text-slate-700">
@@ -746,49 +957,16 @@ export function BeritaSection({
                     </div>
                   )}
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Foto Berita (Opsional)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors whitespace-nowrap">
-                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>
-                        {uploadingImage
-                          ? 'Memproses...'
-                          : imageUrl
-                            ? 'Ganti Foto'
-                            : 'Upload Foto'}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        disabled={uploadingImage}
-                        onChange={handleNewsFileUpload}
-                        className="sr-only"
-                      />
-                    </label>
-                    {imageUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setImageUrl('')}
-                        className="px-2.5 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg whitespace-nowrap shrink-0"
-                      >
-                        Hapus
-                      </button>
-                    )}
-                  </div>
-                </div>
               </div>
 
-              {imageUrl && (
-                <img
-                  src={imageUrl}
-                  alt="Pratinjau foto berita"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-32 object-cover rounded-lg border border-slate-200"
-                />
-              )}
+              <NewsImagesEditor
+                images={images}
+                uploading={uploadingImage}
+                onUploadingChange={setUploadingImage}
+                onChange={handleImagesChange}
+                onInsertToken={handleInsertImageToken}
+                onError={setFormError}
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -886,7 +1064,8 @@ export function BeritaSection({
                   Isi Berita Lengkap
                 </label>
                 <textarea
-                  rows={4}
+                  ref={contentTextareaRef}
+                  rows={6}
                   required
                   value={content}
                   onChange={(e) => setContent(e.target.value)}

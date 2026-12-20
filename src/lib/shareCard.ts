@@ -1,4 +1,5 @@
 import { formatDateId } from './format';
+import { getNewsImages, stripNewsImageTokens } from './newsImages';
 import type { AgendaItem, MeetingNoteItem, NewsItem } from '../types';
 
 export type ShareEntityType = 'berita' | 'notulen' | 'agenda';
@@ -192,10 +193,11 @@ export async function createNewsShareCardFile(
   ctx.fillStyle = '#065F46';
   ctx.fillRect(0, 0, 1200, 14);
 
-  const imgSources = item.imageUrl
-    ? item.imageUrl.startsWith('data:image/')
-      ? [item.imageUrl, `/api/news/${encodeURIComponent(item.id)}/image.jpg`]
-      : [`/api/news/${encodeURIComponent(item.id)}/image.jpg`, item.imageUrl]
+  const primaryImg = getNewsImages(item)[0] || '';
+  const imgSources = primaryImg
+    ? primaryImg.startsWith('data:image/')
+      ? [primaryImg, `/api/news/${encodeURIComponent(item.id)}/image.jpg`]
+      : [`/api/news/${encodeURIComponent(item.id)}/image.jpg`, primaryImg]
     : [];
   const img = imgSources.length > 0 ? await loadDrawableImage(imgSources) : null;
 
@@ -239,7 +241,7 @@ export async function createNewsShareCardFile(
   ctx.font = '400 24px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
   const summaryLines = wrapTextLines(
     ctx,
-    item.summary || item.content,
+    item.summary || stripNewsImageTokens(item.content),
     textWidth,
     4
   );

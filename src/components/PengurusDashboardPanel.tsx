@@ -24,7 +24,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { authFetch } from '../lib/auth';
 import {
   formatDateId,
@@ -37,7 +37,13 @@ import {
   PROPOSAL_STEPS,
 } from '../lib/format';
 import { compressImageFile } from '../lib/imageUpload';
+import {
+  getNewsImages,
+  insertTokenAtCursor,
+  remapNewsImageTokens,
+} from '../lib/newsImages';
 import { userHasPermission } from '../lib/permissions';
+import { NewsImagesEditor } from './NewsImagesEditor';
 import type {
   AgendaItem,
   AuthUser,
@@ -231,11 +237,11 @@ export function PengurusDashboardPanel({
   const [addingNewsDivision, setAddingNewsDivision] = useState(false);
   const [newNewsDivisionInput, setNewNewsDivisionInput] = useState('');
   const [newsAuthor, setNewsAuthor] = useState(authUser.displayName || 'Pengurus RT 01 / RW 05');
-  const [newsImageUrl, setNewsImageUrl] = useState('');
-  const [newsImageSizeKb, setNewsImageSizeKb] = useState<number | null>(null);
+  const [newsImages, setNewsImages] = useState<string[]>([]);
   const [newsUploading, setNewsUploading] = useState(false);
   const [newsSummary, setNewsSummary] = useState('');
   const [newsContent, setNewsContent] = useState('');
+  const newsContentRef = useRef<HTMLTextAreaElement | null>(null);
   const [newsSubmitting, setNewsSubmitting] = useState(false);
   const [newsFeedback, setNewsFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDeleteNewsId, setConfirmDeleteNewsId] = useState<string | null>(null);
@@ -875,8 +881,7 @@ export function PengurusDashboardPanel({
     setAddingNewsDivision(false);
     setNewNewsDivisionInput('');
     setNewsAuthor(authUser.displayName || 'Pengurus RT 01 / RW 05');
-    setNewsImageUrl('');
-    setNewsImageSizeKb(null);
+    setNewsImages([]);
     setNewsSummary('');
     setNewsContent('');
   };
@@ -891,8 +896,7 @@ export function PengurusDashboardPanel({
     setAddingNewsDivision(false);
     setNewNewsDivisionInput('');
     setNewsAuthor(item.author);
-    setNewsImageUrl(item.imageUrl || '');
-    setNewsImageSizeKb(null);
+    setNewsImages(getNewsImages(item));
     setNewsSummary(item.summary);
     setNewsContent(item.content);
     setNewsFeedback(null);
@@ -922,24 +926,27 @@ export function PengurusDashboardPanel({
     return cleaned;
   };
 
-  const handleNewsFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setNewsFeedback(null);
-    setNewsUploading(true);
-    try {
-      const { dataUrl, sizeKb } = await compressImageFile(file, 'hero');
-      setNewsImageUrl(dataUrl);
-      setNewsImageSizeKb(sizeKb);
-    } catch (err) {
-      setNewsFeedback({
-        kind: 'err',
-        text: err instanceof Error ? err.message : 'Gagal memproses foto berita.',
-      });
-    } finally {
-      setNewsUploading(false);
+  const handleNewsImagesChange = (
+    nextImages: string[],
+    indexMap?: Map<number, number | null>
+  ) => {
+    setNewsImages(nextImages);
+    if (indexMap) {
+      setNewsContent((prev) => remapNewsImageTokens(prev, indexMap));
     }
+  };
+
+  const handleInsertNewsImageToken = (oneBasedIndex: number) => {
+    const token = `[FOTO ${oneBasedIndex}]`;
+    const textarea = newsContentRef.current;
+    const { nextValue, nextCursor } = insertTokenAtCursor(textarea, newsContent, token);
+    setNewsContent(nextValue);
+    window.requestAnimationFrame(() => {
+      if (textarea) {
+        textarea.focus();
+        textarea.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
   };
 
   const handleSubmitNews = async (e: React.FormEvent) => {
@@ -962,7 +969,8 @@ export function PengurusDashboardPanel({
           category: resolvedCategory,
           divisionId: resolvedDivision,
           author: newsAuthor,
-          imageUrl: newsImageUrl,
+          imageUrl: newsImages[0] || '',
+          images: newsImages,
           summary: newsSummary,
           content: newsContent,
         }),
@@ -2797,78 +2805,16 @@ export function PengurusDashboardPanel({
               />
             </div>
 
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="block text-xs font-medium text-slate-700">
-                  Foto Berita (Opsional)
-                </label>
-                <div className="flex items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors">
-                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>
-                      {newsUploading
-                        ? 'Memproses...'
-                        : newsImageUrl
-                          ? 'Ganti Foto'
-                          : 'Upload Foto'}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      disabled={newsUploading}
-                      onChange={handleNewsFileUpload}
-                      className="sr-only"
-                    />
-                  </label>
-                  {newsImageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNewsImageUrl('');
-                        setNewsImageSizeKb(null);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Hapus Foto</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {newsImageUrl ? (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-1.5">
-                  <img
-                    src={newsImageUrl}
-                    alt="Pratinjau foto berita"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-36 object-cover rounded-md"
-                  />
-                  <div className="text-[11px] text-slate-600 px-0.5">
-                    {newsImageSizeKb
-                      ? `Foto siap diunggah (${newsImageSizeKb} KB)`
-                      : 'Foto berita terpasang'}
-                  </div>
-                </div>
-              ) : (
-                <label className="flex flex-col items-center justify-center gap-1 py-4 px-3 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 hover:bg-slate-100/70 text-center cursor-pointer transition-colors">
-                  <ImageIcon className="w-5 h-5 text-slate-400" aria-hidden="true" />
-                  <span className="text-xs font-medium text-slate-700">
-                    Klik untuk upload foto berita dari perangkat
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    Format JPG, PNG, atau WebP (otomatis dikompres)
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={newsUploading}
-                    onChange={handleNewsFileUpload}
-                    className="sr-only"
-                  />
-                </label>
-              )}
-            </div>
+            <NewsImagesEditor
+              images={newsImages}
+              uploading={newsUploading}
+              onUploadingChange={setNewsUploading}
+              onChange={handleNewsImagesChange}
+              onInsertToken={handleInsertNewsImageToken}
+              onError={(msg) =>
+                setNewsFeedback(msg ? { kind: 'err', text: msg } : null)
+              }
+            />
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -2888,7 +2834,8 @@ export function PengurusDashboardPanel({
                 Isi Berita Lengkap
               </label>
               <textarea
-                rows={4}
+                ref={newsContentRef}
+                rows={6}
                 required
                 value={newsContent}
                 onChange={(e) => setNewsContent(e.target.value)}
@@ -2931,14 +2878,25 @@ export function PengurusDashboardPanel({
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      {item.imageUrl && (
-                        <img
-                          src={item.imageUrl}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="w-12 h-9 object-cover rounded border border-slate-200 shrink-0"
-                        />
-                      )}
+                      {(() => {
+                        const rowImgs = getNewsImages(item);
+                        if (rowImgs.length === 0) return null;
+                        return (
+                          <div className="relative shrink-0">
+                            <img
+                              src={rowImgs[0]}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              className="w-12 h-9 object-cover rounded border border-slate-200"
+                            />
+                            {rowImgs.length > 1 && (
+                              <span className="absolute -bottom-1 -right-1 px-1 py-0.2 bg-slate-900 text-white text-[9px] font-semibold rounded">
+                                +{rowImgs.length - 1}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-900 truncate">
                           {item.title}

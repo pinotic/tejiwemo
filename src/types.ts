@@ -157,6 +157,7 @@ export interface NewsItem {
   author: string;
   publishedAt: string;
   imageUrl?: string;
+  images?: string[];
 }
 
 export interface MeetingNoteItem {

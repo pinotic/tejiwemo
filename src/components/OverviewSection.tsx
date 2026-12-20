@@ -31,6 +31,7 @@ import {
   getTodayDateKey,
   PROPOSAL_STEPS,
 } from '../lib/format';
+import { getNewsImages } from '../lib/newsImages';
 import type { RtSnapshotState, UserRole } from '../types';
 import { CivicInfographics } from './CivicInfographics';
 import type { NavTab } from './TopBar';
@@ -347,22 +348,35 @@ export function OverviewSection({
               } bg-white border border-slate-200 hover:border-slate-300 rounded-xl overflow-hidden text-left flex flex-col justify-between transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700`}
             >
               <div>
-                <div className="aspect-[16/9] bg-slate-100 overflow-hidden">
-                  {leadNews.imageUrl ? (
-                    <img
-                      src={leadNews.imageUrl}
-                      alt={leadNews.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-emerald-50 via-slate-50 to-slate-100 p-4 text-center">
-                      <Newspaper className="w-7 h-7 text-emerald-700 mb-1" aria-hidden="true" />
-                      <span className="text-xs font-medium text-slate-600">
-                        {leadNews.category}
-                      </span>
-                    </div>
-                  )}
+                <div className="relative aspect-[16/9] bg-slate-100 overflow-hidden">
+                  {(() => {
+                    const leadImgs = getNewsImages(leadNews);
+                    if (leadImgs.length === 0) {
+                      return (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-emerald-50 via-slate-50 to-slate-100 p-4 text-center">
+                          <Newspaper className="w-7 h-7 text-emerald-700 mb-1" aria-hidden="true" />
+                          <span className="text-xs font-medium text-slate-600">
+                            {leadNews.category}
+                          </span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <>
+                        <img
+                          src={leadImgs[0]}
+                          alt={leadNews.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        {leadImgs.length > 1 && (
+                          <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 text-[11px] font-semibold text-white bg-slate-900/75 rounded-md">
+                            {leadImgs.length} Foto
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div className="p-5">
@@ -407,19 +421,32 @@ export function OverviewSection({
                     onClick={() => onSelectNews(item.id)}
                     className="flex-1 bg-white border border-slate-200 hover:border-slate-300 rounded-xl p-4 flex items-start gap-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
-                    <div className="w-24 sm:w-28 aspect-[4/3] rounded-lg bg-slate-100 overflow-hidden shrink-0 border border-slate-100">
-                      {item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.title}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-emerald-50 text-emerald-700">
-                          <Newspaper className="w-5 h-5" aria-hidden="true" />
-                        </div>
-                      )}
+                    <div className="relative w-24 sm:w-28 aspect-[4/3] rounded-lg bg-slate-100 overflow-hidden shrink-0 border border-slate-100">
+                      {(() => {
+                        const secImgs = getNewsImages(item);
+                        if (secImgs.length === 0) {
+                          return (
+                            <div className="w-full h-full flex items-center justify-center bg-emerald-50 text-emerald-700">
+                              <Newspaper className="w-5 h-5" aria-hidden="true" />
+                            </div>
+                          );
+                        }
+                        return (
+                          <>
+                            <img
+                              src={secImgs[0]}
+                              alt={item.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                            {secImgs.length > 1 && (
+                              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 text-[10px] font-semibold text-white bg-slate-900/75 rounded">
+                                {secImgs.length}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                     <div className="min-w-0 flex-1 flex flex-col justify-between h-full">
                       <div>
